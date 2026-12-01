@@ -288,31 +288,34 @@ func tlsHandshake(ctx context.Context, plain net.Conn, addr string, base *tls.Co
 	}
 
 	tlsConn := tls.Client(plain, cfg)
-	errc := make(chan error, 2)
 
-	var timer *time.Timer
+	var timeout <-chan time.Time
 	if handshakeTimeout != 0 {
-		timer = time.AfterFunc(handshakeTimeout, func() { errc <- tlsHandshakeTimeoutError{} })
+		timer := time.NewTimer(handshakeTimeout)
+		defer timer.Stop()
+		timeout = timer.C
 	}
 
+	var handshakeErr error
+	done := make(chan struct{})
 	go func() {
-		err := tlsConn.HandshakeContext(ctx)
-		if timer != nil {
-			timer.Stop()
-		}
-		errc <- err
+		handshakeErr = tlsConn.HandshakeContext(ctx)
+		close(done)
 	}()
 
-	if err := <-errc; err != nil {
-		_ = plain.Close()
-		if err == (tlsHandshakeTimeoutError{}) { //nolint:errorlint // net/http compares it so
-			<-errc
+	select {
+	case <-done:
+		if handshakeErr != nil {
+			_ = plain.Close()
 
-			return nil, err
+			return nil, &tlsHandshakeError{handshakeErr}
 		}
 
-		return nil, &tlsHandshakeError{err}
-	}
+		return tlsConn, nil
+	case <-timeout:
+		_ = plain.Close()
+		<-done
 
-	return tlsConn, nil
+		return nil, tlsHandshakeTimeoutError{}
+	}
 }
