@@ -31,7 +31,7 @@ import (
 )
 
 // resolutionFormat is the version of the entries; its Header starts one.
-var resolutionFormat = fsstate.Format{Name: "resolution", Version: 11}
+var resolutionFormat = fsstate.Format{Name: "resolution", Version: 12}
 
 // resolutionCacheMaxEntries bounds the entries kept: past it, the least
 // recently written are removed.
@@ -241,7 +241,7 @@ var settingsLeftOut = []string{
 	"auditConfig", "policyConfig",
 	// the root package without its requirements, which the key covers
 	"fixedRootPackage",
-	"suggestedPackagesReporter", "additionalFixedRepository", "lockTransaction", "executedOperations",
+	"suggestedPackagesReporter", "additionalFixedRepository", "lockTransaction", "problems", "executedOperations",
 	"resolutions", "osv",
 }
 

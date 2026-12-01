@@ -4,11 +4,9 @@ package command
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
-	"github.com/stubbedev/maestro/internal/cache"
 	"github.com/stubbedev/maestro/internal/composer"
 	"github.com/stubbedev/maestro/internal/config"
 	"github.com/stubbedev/maestro/internal/console"
@@ -546,7 +544,11 @@ func (c *ShowCommand) Execute(input console.Input, output console.Output) (int, 
 		var latestPackage pkg.PackageInterface
 		var withheld *withheldRelease
 		if console.BoolOption(input, "latest") {
-			found, err := c.findLatestPackage(single, comp, platformRepo, console.BoolOption(input, "major-only"), console.BoolOption(input, "minor-only"), console.BoolOption(input, "patch-only"), platformReqFilter, cooldown)
+			finder, err := c.latestFinder(comp, platformRepo, platformReqFilter, cooldown)
+			if err != nil {
+				return 0, err
+			}
+			found, err := finder.find(single, console.BoolOption(input, "major-only"), console.BoolOption(input, "minor-only"), console.BoolOption(input, "patch-only"))
 			if err != nil {
 				return 0, err
 			}
@@ -759,31 +761,23 @@ func (c *ShowCommand) Execute(input console.Input, output console.Output) (int, 
 			}
 		}
 
-		// load all metadata in parallel upfront so the per-package lookups
-		// hit the fresh cache, which needs the cache to be usable
 		if len(latestLookups) > 0 && comp != nil {
-			repoDir, err := comp.Config().Get("cache-repo-dir", 0)
+			var names []string
+			seen := map[string]bool{}
+			for _, typ := range []string{"platform", "locked", "installed"} {
+				for _, p := range latestLookups[typ] {
+					if !seen[p.Name()] {
+						seen[p.Name()] = true
+						names = append(names, p.Name())
+					}
+				}
+			}
+			set, err := c.getRepositorySet(comp)
 			if err != nil {
 				return 0, err
 			}
-			if cache.IsUsable(php.ToString(repoDir)) {
-				var names []string
-				seen := map[string]bool{}
-				for _, typ := range []string{"platform", "locked", "installed"} {
-					for _, p := range latestLookups[typ] {
-						if !seen[p.Name()] {
-							seen[p.Name()] = true
-							names = append(names, p.Name())
-						}
-					}
-				}
-				set, err := c.getRepositorySet(comp)
-				if err != nil {
-					return 0, err
-				}
-				if err := set.PreloadPackages(names); err != nil {
-					return 0, err
-				}
+			if err := preloadLatest(comp, set, names); err != nil {
+				return 0, err
 			}
 		}
 	}
@@ -800,7 +794,11 @@ func (c *ShowCommand) Execute(input console.Input, output console.Output) (int, 
 
 		for _, p := range latestLookups[typ] {
 			delete(withheldPackages, p.PrettyName())
-			found, err := c.findLatestPackage(p, comp, platformRepo, showMajorOnly, showMinorOnly, showPatchOnly, platformReqFilter, cooldown)
+			finder, err := c.latestFinder(comp, platformRepo, platformReqFilter, cooldown)
+			if err != nil {
+				return 0, err
+			}
+			found, err := finder.find(p, showMajorOnly, showMinorOnly, showPatchOnly)
 			if err != nil {
 				return 0, err
 			}
@@ -2150,199 +2148,12 @@ func (c *ShowCommand) writeTreeLine(line string) {
 	io.Write(line, true, mio.Normal)
 }
 
-var (
-	showMajorPattern = php.MustCompile(`{^(?P<zero_major>(?:0\.)+)?(?P<first_meaningful>\d+)\.}`)
-	showTrailingZero = php.MustCompile(`{(\.0)+$}D`)
-)
-
 // showListTypes are the lists show prints, in order; it looks up the
 // latest version of the packages of those that show versions.
 var showListTypes = []struct {
 	typ         string
 	showVersion bool
 }{{"platform", true}, {"locked", true}, {"available", false}, {"installed", true}}
-
-// withheldRelease is a newer release than the newest installable version
-// that is still in the cooldown period.
-type withheldRelease struct {
-	pkg         pkg.PackageInterface
-	releaseDate time.Time
-	availableIn string
-}
-
-// latestFound is findLatestPackage's result: the latest package matching
-// the installed one, and the release still in the cooldown period that
-// becomes installable first.
-type latestFound struct {
-	latest   pkg.PackageInterface
-	withheld *withheldRelease
-}
-
-// findLatestPackage ports ShowCommand::findLatestPackage; cooldown is the
-// policy to apply while looking up the latest version, nil for none.
-func (c *ShowCommand) findLatestPackage(p pkg.PackageInterface, comp *composer.Composer, platformRepo *repository.PlatformRepository, majorOnly, minorOnly, patchOnly bool, platformReqFilter version.PlatformRequirementFilter, cooldown *policy.CooldownPolicyConfig) (latestFound, error) {
-	// find the latest version allowed in this repo set
-	name := p.Name()
-	repositorySet, err := c.getRepositorySet(comp)
-	if err != nil {
-		return latestFound{}, err
-	}
-	platformPackages, err := platformRepo.Packages()
-	if err != nil {
-		return latestFound{}, err
-	}
-	var selectorCooldown []version.Cooldown
-	if cooldown != nil {
-		selectorCooldown = append(selectorCooldown, cooldown)
-	}
-	versionSelector := version.NewVersionSelector(repositorySet, platformPackages, selectorCooldown...)
-	stability := comp.Package().MinimumStability()
-	flags := comp.Package().StabilityFlags()
-	if flag, ok := flags.Get(name); ok {
-		stability = ""
-		for k, v := range pkg.Stabilities().All() {
-			if php.StrictEquals(v, flag) {
-				stability = k.String()
-
-				break
-			}
-		}
-	}
-
-	bestStability := stability
-	if comp.Package().PreferStable() {
-		bestStability = p.Stability()
-	}
-
-	targetVersion := ""
-	if strings.HasPrefix(p.Version(), "dev-") {
-		targetVersion = p.Version()
-
-		// dev-x branches are considered to be on the latest major version always, do not look up for a new commit as that is deemed a minor upgrade (albeit risky)
-		if majorOnly {
-			return latestFound{}, nil
-		}
-	}
-
-	if targetVersion == "" {
-		if majorOnly {
-			m, err := showMajorPattern.Match(p.Version())
-			if err != nil {
-				return latestFound{}, err
-			}
-			if m != nil {
-				fm, _ := m.Named("first_meaningful")
-				zm, _ := m.Named("zero_major")
-				firstMeaningful, _ := strconv.Atoi(fm)
-				targetVersion = ">=" + zm + strconv.Itoa(firstMeaningful+1) + ",<9999999-dev"
-			}
-		}
-
-		if minorOnly {
-			targetVersion = "^" + p.Version()
-		}
-
-		if patchOnly {
-			trimmedVersion, _, err := showTrailingZero.Replace(p.Version(), "", -1)
-			if err != nil {
-				return latestFound{}, err
-			}
-			partsNeeded := 3
-			if strings.HasPrefix(trimmedVersion, "0") {
-				partsNeeded = 4
-			}
-			for strings.Count(trimmedVersion, ".")+1 < partsNeeded {
-				trimmedVersion += ".0"
-			}
-			targetVersion = "~" + trimmedVersion
-		}
-	}
-
-	var showWarnings func(pkg.PackageInterface) bool
-	if !c.IO().IsVerbose() {
-		showWarnings = func(candidate pkg.PackageInterface) bool {
-			if strings.HasPrefix(candidate.Version(), "dev-") || strings.HasPrefix(p.Version(), "dev-") {
-				return false
-			}
-
-			return semver.VersionCompare(candidate.Version(), p.Version()) <= 0
-		}
-	}
-	candidate, err := versionSelector.FindBestCandidate(name, version.FindBestCandidateOptions{
-		TargetPackageVersion:      targetVersion,
-		PreferredStability:        bestStability,
-		PlatformRequirementFilter: platformReqFilter,
-		IO:                        c.IO(),
-		ShowWarnings:              showWarnings,
-	})
-	if err != nil {
-		return latestFound{}, err
-	}
-	for {
-		alias, ok := candidate.(pkg.Alias)
-		if !ok {
-			break
-		}
-		candidate = alias.AliasOf()
-	}
-
-	latest := candidate
-	// versions exist but none is installable on this platform, so there is nothing to update to
-	if latest == nil && len(versionSelector.PlatformRejectedCandidates()) > 0 {
-		latest = p
-	}
-
-	var withheld *withheldRelease
-	if cooldown != nil && !strings.HasPrefix(p.Version(), "dev-") {
-		// with prefer-stable, a less stable version is only selected when every stable one in range
-		// was withheld or rejected
-		isStabilityFallback := latest != nil && comp.Package().PreferStable() && latest.StabilityPriority() > p.StabilityPriority()
-		withheldCandidates := slices.Clone(versionSelector.WithheldCandidates())
-		installedIsWithheld := false
-		for i := range withheldCandidates {
-			for {
-				alias, ok := withheldCandidates[i].Package.(pkg.Alias)
-				if !ok {
-					break
-				}
-				withheldCandidates[i].Package = alias.AliasOf()
-			}
-			if withheldCandidates[i].Package.Version() == p.Version() {
-				installedIsWithheld = true
-			}
-		}
-
-		// the installed version is itself still in the cooldown period, e.g. the period was configured after
-		// installing it, so the older releases the selector fell back to are no update either
-		if installedIsWithheld && (latest == nil || isStabilityFallback || semver.VersionCompare(latest.Version(), p.Version()) < 0) {
-			latest = p
-		}
-
-		// a waiting release is only worth mentioning if it is newer than what can be installed already
-		baseline := p
-		if latest != nil && semver.VersionCompare(latest.Version(), p.Version()) > 0 {
-			baseline = latest
-		}
-		var found *withheldRelease
-		for _, withheldCandidate := range withheldCandidates {
-			// the first release to clear the cooldown period among those newer than the baseline,
-			// a withheld backport to an older branch is no update
-			if semver.VersionCompare(withheldCandidate.Package.Version(), baseline.Version()) <= 0 {
-				continue
-			}
-			if found == nil || withheldCandidate.ReleaseDate.Before(found.releaseDate) {
-				found = &withheldRelease{pkg: withheldCandidate.Package, releaseDate: withheldCandidate.ReleaseDate}
-			}
-		}
-
-		if found != nil {
-			found.availableIn = cooldown.FormatTimeUntilAvailable(found.releaseDate, time.Now(), false)
-			withheld = found
-		}
-	}
-
-	return latestFound{latest: latest, withheld: withheld}, nil
-}
 
 // getCooldownPolicyConfig ports ShowCommand::getCooldownPolicyConfig: the
 // cooldown policy to apply while looking up latest versions, so that the
@@ -2372,19 +2183,22 @@ func (c *ShowCommand) getCooldownPolicyConfig(cfg *config.Config, in console.Inp
 
 func (c *ShowCommand) getRepositorySet(comp *composer.Composer) (*repository.RepositorySet, error) {
 	if c.repositorySet == nil {
-		set, err := repository.NewRepositorySet(comp.Package().MinimumStability(), comp.Package().StabilityFlags(), nil, nil, nil, nil)
+		set, err := latestRepositorySet(comp)
 		if err != nil {
-			return nil, err
-		}
-		composite, err := repository.NewCompositeRepository(comp.RepositoryManager().Repositories())
-		if err != nil {
-			return nil, err
-		}
-		if err := set.AddRepository(composite); err != nil {
 			return nil, err
 		}
 		c.repositorySet = set
 	}
 
 	return c.repositorySet, nil
+}
+
+// latestFinder is the latest version lookup of show --latest.
+func (c *ShowCommand) latestFinder(comp *composer.Composer, platformRepo *repository.PlatformRepository, platformReqFilter version.PlatformRequirementFilter, cooldown *policy.CooldownPolicyConfig) (latestFinder, error) {
+	set, err := c.getRepositorySet(comp)
+	if err != nil {
+		return latestFinder{}, err
+	}
+
+	return latestFinder{io: c.IO(), comp: comp, repositorySet: set, platformRepo: platformRepo, platformReqFilter: platformReqFilter, cooldown: cooldown}, nil
 }

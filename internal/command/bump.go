@@ -166,29 +166,13 @@ func (c *BumpCommand) DoBump(out io.IO, devOnly, noDevOnly, dryRun bool, package
 		tasks = append(tasks, task{"require-dev", root.DevRequires()})
 	}
 
-	var pattern *php.Regexp
-	if len(packagesFilter) > 0 {
-		// support proxied args from the update command that contain constraints together with the package names
-		names := make([]string, 0, len(packagesFilter))
-		seen := map[string]bool{}
-		for _, constraint := range packagesFilter {
-			name, _, err := php.PregReplace(`{[:= ].+}`, "", constraint, -1)
-			if err != nil {
-				return 0, err
-			}
-			name = php.Strtolower(name)
-			if !seen[name] {
-				seen[name] = true
-				names = append(names, name)
-			}
-		}
-		if pattern, err = php.Compile(pkg.PackageNamesToRegexp(names, "{^(?:%s)$}iD")); err != nil {
-			return 0, err
-		}
+	pattern, err := requirementFilter(packagesFilter)
+	if err != nil {
+		return 0, err
 	}
 
 	bumper := version.VersionBumper{}
-	var updates []bumpUpdate
+	var updates []requirementUpdate
 	for _, t := range tasks {
 		for pkgName, link := range t.reqs.All() {
 			if pattern != nil {
@@ -233,30 +217,13 @@ func (c *BumpCommand) DoBump(out io.IO, devOnly, noDevOnly, dryRun bool, package
 				continue
 			}
 
-			updates = append(updates, bumpUpdate{t.key, pkgName, bumped})
+			updates = append(updates, requirementUpdate{t.key, pkgName, bumped})
 		}
 	}
 
 	if !dryRun {
-		ok, err := bumpUpdateFileCleanly(composerJSON, updates)
-		if err != nil {
+		if err := writeRequirementUpdates(composerJSON, updates); err != nil {
 			return 0, err
-		}
-		if !ok {
-			read, err := composerJSON.Read()
-			if err != nil {
-				return 0, err
-			}
-			composerDefinition, _ := read.(*php.Array)
-			if composerDefinition == nil {
-				composerDefinition = php.NewArray()
-			}
-			for _, u := range updates {
-				arraySetNested(composerDefinition, u.key, u.pkg, u.version)
-			}
-			if err := composerJSON.Write(composerDefinition, json.DefaultEncodeFlags); err != nil {
-				return 0, err
-			}
 		}
 	}
 
@@ -297,9 +264,57 @@ func (c *BumpCommand) DoBump(out io.IO, devOnly, noDevOnly, dryRun bool, package
 	return 0, nil
 }
 
-// bumpUpdate is one $updates[$key][$package] = $version entry, in the
-// order PHP's nested array iterates them.
-type bumpUpdate struct{ key, pkg, version string }
+// requirementUpdate is one $updates[$key][$package] = $version entry, in
+// the order PHP's nested array iterates them.
+type requirementUpdate struct{ key, pkg, version string }
+
+// writeRequirementUpdates sets each update's constraint in file, through
+// the JSON manipulator when it can (keeping the file's formatting), else
+// by decoding and writing the whole file.
+func writeRequirementUpdates(file *json.File, updates []requirementUpdate) error {
+	ok, err := bumpUpdateFileCleanly(file, updates)
+	if err != nil || ok {
+		return err
+	}
+	read, err := file.Read()
+	if err != nil {
+		return err
+	}
+	composerDefinition, _ := read.(*php.Array)
+	if composerDefinition == nil {
+		composerDefinition = php.NewArray()
+	}
+	for _, u := range updates {
+		arraySetNested(composerDefinition, u.key, u.pkg, u.version)
+	}
+
+	return file.Write(composerDefinition, json.DefaultEncodeFlags)
+}
+
+// requirementFilter is doBump's pattern of the package names (or patterns)
+// requirements are restricted to, nil for no restriction. Each may carry a
+// constraint (update proxies "name:constraint" arguments), which is
+// ignored.
+func requirementFilter(packagesFilter []string) (*php.Regexp, error) {
+	if len(packagesFilter) == 0 {
+		return nil, nil
+	}
+	names := make([]string, 0, len(packagesFilter))
+	seen := map[string]bool{}
+	for _, constraint := range packagesFilter {
+		name, _, err := php.PregReplace(`{[:= ].+}`, "", constraint, -1)
+		if err != nil {
+			return nil, err
+		}
+		name = php.Strtolower(name)
+		if !seen[name] {
+			seen[name] = true
+			names = append(names, name)
+		}
+	}
+
+	return php.Compile(pkg.PackageNamesToRegexp(names, "{^(?:%s)$}iD"))
+}
 
 // arrayIsset is isset($a[$key]).
 func arrayIsset(a *php.Array, key string) bool {
@@ -329,7 +344,7 @@ func arraySetNested(a *php.Array, k1, k2 string, v any) {
 }
 
 // bumpUpdateFileCleanly ports updateFileCleanly.
-func bumpUpdateFileCleanly(file *json.File, updates []bumpUpdate) (bool, error) {
+func bumpUpdateFileCleanly(file *json.File, updates []requirementUpdate) (bool, error) {
 	contents, err := os.ReadFile(file.Path())
 	if err != nil {
 		return false, NewError(ClassRuntime, "Unable to read "+file.Path()+" contents.")

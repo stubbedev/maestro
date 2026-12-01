@@ -373,6 +373,15 @@ var coverage = []entry{
 			Negative(E2E("require-remove", "bump", "--dry-run")),
 		},
 	}),
+	cover(command.NewRaiseCommand, Coverage{
+		Tests: []Proof{
+			Positive(Go(TestRaiseCommand_RewritesEachOperatorAndSkipsTheRest)),
+			Positive(Go(TestRaiseCommand_InstallsTheRaises)),
+			Positive(Go(TestRaiseCommand_SkipBlocked)),
+			Negative(Go(TestRaiseCommand_ConflictChangesNothing)),
+			Negative(Go(TestRaiseCommand_InvalidTarget)),
+		},
+	}),
 	cover(command.NewRepositoryCommand, Coverage{
 		Tests: []Proof{
 			Positive(Go(TestRepositoryCommand_AddRepositoryWithTypeAndUrl)),

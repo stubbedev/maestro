@@ -4,7 +4,8 @@ import (
 	"github.com/stubbedev/maestro/internal/console"
 )
 
-// The commands of Application::getDefaultCommands, in its order. Each
+// The commands of Application::getDefaultCommands, in its order, then
+// maestro's own hidden commands (docs/PORTING.md deviation 10). Each
 // command's file registers its constructor from an init function:
 //
 //	func init() { registerCommand(OrderAbout, func() console.Commander { return NewAboutCommand() }) }
@@ -45,6 +46,7 @@ const (
 	OrderRepository
 	OrderPolicy
 	OrderSelfUpdate
+	OrderRaise
 	orderCount
 )
 

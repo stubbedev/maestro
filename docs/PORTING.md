@@ -382,6 +382,59 @@ These change frozen behaviour on purpose; nothing else may.
    update keeps no resolution (`resolution`), since OSV's answer cannot be
    revalidated.
 
+10. **`raise`, maestro's own command** (`internal/command/raise.go`),
+    moves composer.json's requirements to their latest releases, new major
+    versions included, then resolves and installs them in one update, as
+    `ncu -u` does for npm. Composer has no equivalent: `update` with
+    `bump` only raises lower bounds within the existing ranges.
+    `upgrade`, the obvious name, is already `update`'s alias, so the
+    command is `raise`. It is unlisted (`console.Command.SetUnlisted`):
+    hidden from `list` and `help` as Symfony hides commands, and also left
+    out of `list --format=json` and `--format=xml`, which describe hidden
+    commands too, so every description of Composer's commands stays
+    Composer's. Abbreviations never select it and "Did you mean" never
+    suggests it; it runs only by its full name. It adds no composer.json
+    `config` key, and every other command behaves exactly as before.
+    - Each requirement of `require` and `require-dev` (`-D`/`-R`, package
+      names or patterns as `bump` takes them) is raised from its locked
+      version (the installed one without a lock file; a lock file must be
+      up to date) to the version `show --latest` would report
+      (`internal/command/latest.go`: `minimum-stability`, `prefer-stable`,
+      `@stability` flags, the platform and `--ignore-platform-req(s)`,
+      the blocking cooldown policy). `--target=minor` and `--target=patch`
+      look as `show --latest --minor-only` and `--patch-only` do.
+      Platform requirements are never touched.
+    - A constraint keeps its operator: a caret constraint becomes the one
+      `require` recommends for the release
+      (`VersionSelector::findRecommendedRequireVersion`, `^1.2` to `^3.1`),
+      a tilde constraint keeps its number of version parts (`~1.2` to
+      `~3.1`, `~1.2.3` to `~3.1.4`) and an exact version becomes the
+      release's (`1.2.3` to `3.1.4`); a stability flag is kept. Any other
+      constraint (`||`, ranges, wildcards, `*`, branches, aliases) is
+      reported and left as it is, as is a requirement nothing locks or
+      installs.
+    - The raises are resolved first, without changing anything, as
+      `require --with-all-dependencies` would update them. When they do
+      not resolve together, nothing is written, and each raise that
+      blocks is reported with the solver's explanation: those that do
+      not resolve on their own, then, in order, those that do not resolve
+      with the ones kept before them. `--skip-blocked` installs the
+      others instead. Otherwise composer.json is rewritten through the
+      JSON manipulator (keeping its formatting, as `bump` does) and the
+      update runs; if it fails or is interrupted, composer.json and
+      composer.lock are restored (a lock file that did not exist is
+      removed).
+    - `--dry-run` only reports. The report is a table (package, section,
+      old and new constraint, the level the lower bound jumps: `patch`,
+      `minor` or `major`) on stdout, with the skipped and blocked
+      requirements on stderr, or with `--format=json` one object on
+      stdout: `raises` (`name`, `section`, `from`, `to`, `version`,
+      `level`), `skipped` (`name`, `section`, `constraint`, `reason`:
+      `not-installed`, `unsupported-constraint`, `no-release` or
+      `behind-constraint`) and `blocked` (a raise's keys and `problems`).
+      A dry run does not resolve, so its `blocked` is always empty. The
+      exit code is 1 when raises are blocked and none were installed.
+
 ### maestro's own caches
 
 Besides Composer's caches, which it keeps exactly as Composer does,

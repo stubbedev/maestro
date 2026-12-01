@@ -104,6 +104,7 @@ type Installer struct {
 	additionalFixedRepository repository.RepositoryInterface
 	temporaryConstraints      *repository.ConstraintMap
 	lockTransaction           *resolver.LockTransaction
+	problems                  *resolver.ProblemReport
 
 	// executedOperations is set once the install ran package operations.
 	executedOperations bool
@@ -613,16 +614,28 @@ func (i *Installer) problemReport(e *resolver.SolverProblemsError, repositorySet
 		env = i.runtime.Environment()
 	}
 
-	return e.Report(repositorySet, request, pool, i.io.IsVerbose(), isDevExtraction, env)
+	report, err := e.Report(repositorySet, request, pool, i.io.IsVerbose(), isDevExtraction, env)
+	if err != nil {
+		return nil, err
+	}
+	i.problems = report
+
+	return report, nil
 }
 
-func (i *Installer) writeProblemReport(report *resolver.ProblemReport) {
-	if io.IsErrorDecorated(i.io) {
-		i.io.WriteErrorMessages(report.UI().Markup(), true, io.Normal)
+// Problems is the report of why the run's dependencies could not be
+// resolved, nil when they could.
+func (i *Installer) Problems() *resolver.ProblemReport { return i.problems }
+
+// WriteProblemReport writes report to out's error stream, rendered when
+// that stream is decorated.
+func WriteProblemReport(out io.IO, report *resolver.ProblemReport) {
+	if io.IsErrorDecorated(out) {
+		out.WriteErrorMessages(report.UI().Markup(), true, io.Normal)
 
 		return
 	}
-	i.io.WriteError(report.String(), true, io.Normal)
+	out.WriteError(report.String(), true, io.Normal)
 }
 
 func (i *Installer) emitGithubActionError(message string) {
@@ -765,7 +778,7 @@ func (i *Installer) doUpdate(localRepo repository.InstalledRepositoryInterface, 
 		}
 
 		i.io.WriteError("<error>"+msg+"</error>", true, io.Quiet)
-		i.writeProblemReport(report)
+		WriteProblemReport(i.io, report)
 		if !i.devMode {
 			i.io.WriteError("<warning>Running update with --no-dev does not mean require-dev is ignored, it just means the packages will not be installed. If dev requirements are blocking the update you have to resolve those problems.</warning>", true, io.Quiet)
 		}
@@ -1067,7 +1080,7 @@ func (i *Installer) extractDevPackages(lockTransaction *resolver.LockTransaction
 		i.io.WriteError("<error>"+msg+"</error>", true, io.Quiet)
 		i.io.WriteError("Your requirements can be resolved successfully when require-dev packages are present.", true, io.Normal)
 		i.io.WriteError("You may need to move packages from require-dev or some of their dependencies to require.", true, io.Normal)
-		i.writeProblemReport(report)
+		WriteProblemReport(i.io, report)
 
 		i.emitGithubActionError(msg + "\n" + report.String())
 
@@ -1340,7 +1353,7 @@ func (i *Installer) verifyLock(lockedRepository *repository.LockArrayRepository)
 		}
 
 		i.io.WriteError("<error>"+msg+"</error>", true, io.Quiet)
-		i.writeProblemReport(report)
+		WriteProblemReport(i.io, report)
 
 		i.emitGithubActionError(msg + "\n" + report.String())
 

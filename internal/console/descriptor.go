@@ -208,7 +208,7 @@ func (d *ApplicationDescription) inspect() error {
 		var names []string
 		for _, nc := range group.commands {
 			base := nc.Command.Base()
-			if base.Name() == "" || base.Name() == "0" || (!d.showHidden && base.IsHidden()) {
+			if base.Name() == "" || base.Name() == "0" || base.IsUnlisted() || (!d.showHidden && base.IsHidden()) {
 				continue
 			}
 

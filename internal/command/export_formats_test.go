@@ -13,6 +13,7 @@ var OutputFormats = map[string]map[string]ui.Formats{
 	"fund":                {"format": fundFormats},
 	"licenses":            {"format": licensesFormats},
 	"outdated":            {"format": jsonTextFormats},
+	"raise":               {"format": jsonTextFormats},
 	"search":              {"format": jsonTextFormats},
 	"show":                {"format": jsonTextFormats},
 	"install":             {"audit-format": advisory.Formats},

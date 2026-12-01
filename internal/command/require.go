@@ -166,7 +166,7 @@ func (c *RequireCommand) Execute(in console.Input, out console.Output) (code int
 		c.lockBackup = data
 	}
 
-	unregister := c.handleAbortSignals()
+	unregister := handleAbortSignals(c.IO(), c.revertComposerFile)
 
 	// check for writability by writing to the file as is_writable can not be trusted on network-mounts
 	// see https://github.com/composer/composer/issues/8231 and https://bugs.php.net/bug.php?id=68926
@@ -580,41 +580,14 @@ func (c *RequireCommand) doUpdate(in console.Input, out console.Output, cio io.I
 
 	if console.BoolOption(in, "dry-run") {
 		rootPackage := comp.Package()
-		links := map[string]pkg.Links{
-			"require":     rootPackage.Requires(),
-			"require-dev": rootPackage.DevRequires(),
-		}
-		method := pkg.TypeRequire
-		if requireKey == "require-dev" {
-			method = pkg.TypeDevRequire
-		}
-		arrayLoader := loader.NewArrayLoader(nil, false)
-		newLinks, err := arrayLoader.ParseLinks(rootPackage.Name(), rootPackage.PrettyVersion(), method, requirements)
-		if err != nil {
+		if err := overrideRootRequirements(rootPackage, requireKey, requirements); err != nil {
 			return 0, err
 		}
-		merged := links[requireKey]
-		for k, l := range newLinks.All() {
-			merged = merged.With(k, l)
-		}
-		links[requireKey] = merged
+		removed := rootLinks(rootPackage, removeKey)
 		for k := range requirements.All() {
-			links[removeKey] = links[removeKey].Without(k.String())
+			removed = removed.Without(k.String())
 		}
-		rootPackage.SetRequires(links["require"])
-		rootPackage.SetDevRequires(links["require-dev"])
-
-		// extract stability flags & references as they weren't present when loading the unmodified composer.json
-		references, err := loader.ExtractReferences(requirements, rootPackage.References())
-		if err != nil {
-			return 0, err
-		}
-		rootPackage.SetReferences(references)
-		stabilityFlags, err := loader.ExtractStabilityFlags(requirements, rootPackage.MinimumStability(), rootPackage.StabilityFlags())
-		if err != nil {
-			return 0, err
-		}
-		rootPackage.SetStabilityFlags(stabilityFlags)
+		setRootLinks(rootPackage, removeKey, removed)
 	}
 
 	cfg := comp.Config()
@@ -734,6 +707,58 @@ func (c *RequireCommand) doUpdate(in console.Input, out console.Output, cio io.I
 	}
 
 	return status, nil
+}
+
+// rootLinks are root's links of key, "require" or "require-dev".
+func rootLinks(root pkg.RootPackageInterface, key string) pkg.Links {
+	if key == "require-dev" {
+		return root.DevRequires()
+	}
+
+	return root.Requires()
+}
+
+// setRootLinks sets root's links of key, "require" or "require-dev".
+func setRootLinks(root pkg.RootPackageInterface, key string, links pkg.Links) {
+	if key == "require-dev" {
+		root.SetDevRequires(links)
+
+		return
+	}
+	root.SetRequires(links)
+}
+
+// overrideRootRequirements adds requirements (name => constraint) to
+// root's requireKey links, replacing those of the same names, with the
+// stability flags and references they carry, as loading composer.json
+// with them in it would.
+func overrideRootRequirements(root pkg.RootPackageInterface, requireKey string, requirements *php.Array) error {
+	method := pkg.TypeRequire
+	if requireKey == "require-dev" {
+		method = pkg.TypeDevRequire
+	}
+	newLinks, err := loader.NewArrayLoader(nil, false).ParseLinks(root.Name(), root.PrettyVersion(), method, requirements)
+	if err != nil {
+		return err
+	}
+	merged := rootLinks(root, requireKey)
+	for k, l := range newLinks.All() {
+		merged = merged.With(k, l)
+	}
+	setRootLinks(root, requireKey, merged)
+
+	references, err := loader.ExtractReferences(requirements, root.References())
+	if err != nil {
+		return err
+	}
+	root.SetReferences(references)
+	stabilityFlags, err := loader.ExtractStabilityFlags(requirements, root.MinimumStability(), root.StabilityFlags())
+	if err != nil {
+		return err
+	}
+	root.SetStabilityFlags(stabilityFlags)
+
+	return nil
 }
 
 // devBranchRegexp is the feature branch check of
@@ -940,21 +965,20 @@ func (c *RequireCommand) revertComposerFile() error {
 	return nil
 }
 
-// handleAbortSignals is execute()'s SignalHandler: on SIGINT, SIGTERM or
-// SIGHUP composer.json (and the lock file) are reverted and the process
-// exits with the signal. It returns the unregister function.
-func (c *RequireCommand) handleAbortSignals() func() {
+// handleAbortSignals is RequireCommand::execute()'s SignalHandler: on
+// SIGINT, SIGTERM or SIGHUP revert runs and the process exits with the
+// signal. It returns the unregister function.
+func handleAbortSignals(cio io.IO, revert func() error) func() {
 	ch := make(chan os.Signal, 1)
 	signal.Notify(ch, util.HandledSignals()...)
 	done := make(chan struct{})
-	cio := c.IO()
 
 	go func() {
 		select {
 		case sig := <-ch:
 			cio.WriteError("Received "+util.SignalName(sig)+", aborting", true, io.Debug)
-			_ = c.revertComposerFile()
-			if cio, ok := c.IO().(*io.ConsoleIO); ok {
+			_ = revert()
+			if cio, ok := cio.(*io.ConsoleIO); ok {
 				cio.WriteProgramStatus(console.ProgramStatusIdle(nil))
 			}
 			util.ExitWithSignal(sig)
