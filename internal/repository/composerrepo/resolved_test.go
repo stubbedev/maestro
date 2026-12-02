@@ -13,16 +13,32 @@ import (
 
 const resolvedLastModified = "Tue, 01 Jan 2030 00:00:00 GMT"
 
-// resolvedRepo is a repository of cfg whose root file names its v2
+// loadedRepo is a repository of cfg whose root file names its v2
 // metadata, which loads a/a as the loads do (and finds b/b missing, with
-// notFound), and returns what Resolved returns then.
-func resolvedRepo(t *testing.T, cfg *config.Config, notFound bool) []MetadataFile {
+// notFound).
+func loadedRepo(t *testing.T, cfg *config.Config, notFound bool) *ComposerRepository {
 	t.Helper()
 	lastModified := []string{"Last-Modified: " + resolvedLastModified}
 	repo := newRepo(t, php.ArrayOf("url", "https://example.org"), cfg, mock(t,
 		httpmock.Expectation{URL: "https://example.org/packages.json", Body: encode(t, php.ArrayOf("metadata-url", "/p2/%package%.json")), Headers: lastModified},
 		httpmock.Expectation{URL: "https://example.org/p2/a/a.json", Body: encode(t, php.ArrayOf("packages", php.ArrayOf("a/a", php.NewArray()))), Headers: lastModified},
 	))
+	loadA(t, repo)
+
+	if notFound {
+		// as rejectFetch records a 404 (the mock cannot answer one)
+		url := "https://example.org/p2/b/b.json"
+		repo.fetched[url] = fetchedFile{cacheKey: "provider-b~b.json"}
+		repo.packagesNotFoundCache[url] = struct{}{}
+	}
+
+	return repo
+}
+
+// loadA loads the root file, as fresh for 600 seconds, and a/a's metadata
+// as the loads do.
+func loadA(t *testing.T, repo *ComposerRepository) {
+	t.Helper()
 	if _, _, err := repo.loadRootServerFile(600); err != nil {
 		t.Fatal(err)
 	}
@@ -33,13 +49,13 @@ func resolvedRepo(t *testing.T, cfg *config.Config, notFound bool) []MetadataFil
 			t.Fatal(err)
 		}
 	}
+}
 
-	if notFound {
-		// as rejectFetch records a 404 (the mock cannot answer one)
-		url := "https://example.org/p2/b/b.json"
-		repo.fetched[url] = fetchedFile{cacheKey: "provider-b~b.json"}
-		repo.packagesNotFoundCache[url] = struct{}{}
-	}
+// resolvedRepo is loadedRepo's repository, and returns what Resolved
+// returns then.
+func resolvedRepo(t *testing.T, cfg *config.Config, notFound bool) []MetadataFile {
+	t.Helper()
+	repo := loadedRepo(t, cfg, notFound)
 
 	// the files were just written: too recent to be trusted
 	if _, ok := repo.Resolved(time.Now(), 0); ok {

@@ -27,6 +27,7 @@ import (
 	"github.com/stubbedev/maestro/internal/json/jsonlint"
 	"github.com/stubbedev/maestro/internal/php"
 	"github.com/stubbedev/maestro/internal/phperr"
+	"github.com/stubbedev/maestro/internal/repository"
 	"github.com/stubbedev/maestro/internal/ui"
 	"github.com/stubbedev/maestro/internal/util"
 	"github.com/stubbedev/maestro/internal/util/http"
@@ -64,7 +65,10 @@ type Application struct {
 
 	factory  *composer.Factory
 	composer *composer.Composer
-	io       io.IO
+	// previousComposer is the instance ResetComposer dropped, until the
+	// next one inherits its repositories' state
+	previousComposer *composer.Composer
+	io               io.IO
 
 	hasPluginCommands       bool
 	disablePluginsByDefault bool
@@ -1097,6 +1101,10 @@ func (a *Application) getComposer(argc int, required bool, disablePlugins, disab
 				return nil, err
 			}
 		} else {
+			if a.previousComposer != nil {
+				repository.InheritStates(c.RepositoryManager().Repositories(), a.previousComposer.RepositoryManager().Repositories())
+				a.previousComposer = nil
+			}
 			a.composer = c
 		}
 	}
@@ -1122,8 +1130,13 @@ func isJSONValidation(err error) bool {
 // SetComposer sets the cached Composer instance (tests, nested runs).
 func (a *Application) SetComposer(c *composer.Composer) { a.composer = c }
 
-// ResetComposer ports resetComposer.
+// ResetComposer ports resetComposer. The repositories of the Composer
+// instance built next inherit the state of this one's
+// (repository.InheritStates).
 func (a *Application) ResetComposer() {
+	if a.composer != nil {
+		a.previousComposer = a.composer
+	}
 	a.composer = nil
 	if r, ok := a.io.(interface{ ResetAuthentications() }); ok {
 		r.ResetAuthentications()

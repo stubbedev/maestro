@@ -344,6 +344,14 @@ These change frozen behaviour on purpose; nothing else may.
    itself would, without announcing them; only `custom-headers`
    credentials are never prefetched. The request that follows takes the
    prefetched response, and announces the credentials as Composer does.
+   When a command builds Composer again in the same run (`require`,
+   `remove` and `raise` do after writing composer.json), the repositories
+   of the new instance inherit what those of the same configuration
+   learnt in the previous one (`repository.StateInheritor`): a Composer
+   repository the metadata URLs it found fresh, read from the cache
+   without a request, and those it found missing; a VCS repository read
+   with the default drivers and loader its scan, whose package data it
+   loads again instead of reading the repository again.
 4. **self-update** updates maestro from its GitHub releases.
 5. **Plugins** run in maestro's own PHP shim (`internal/plugin/php`), which
    reimplements Composer's public PHP plugin API, not Composer's code.

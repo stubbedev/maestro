@@ -521,16 +521,18 @@ func TestVcsRepository_RegisteredTypes(t *testing.T) {
 	}
 }
 
-func TestVcsRepository_GitHubScan(t *testing.T) {
-	t.Parallel()
+// gitHubScan is the GitHub repository the scan tests read: the API
+// responses its scan requests, and the hashes of its refs.
+const (
+	gitHubScanURL    = "https://github.com/composer/packagist"
+	gitHubScanAPI    = "https://api.github.com/repos/composer/packagist"
+	gitHubScanSHA1   = "1111111111111111111111111111111111111111"
+	gitHubScanSHA2   = "2222222222222222222222222222222222222222"
+	gitHubScanSHADev = "3333333333333333333333333333333333333333"
+)
 
-	const (
-		api    = "https://api.github.com/repos/composer/packagist"
-		sha1   = "1111111111111111111111111111111111111111"
-		sha2   = "2222222222222222222222222222222222222222"
-		shaDev = "3333333333333333333333333333333333333333"
-	)
-
+func gitHubScanExpectations() []httpmock.Expectation {
+	const api, sha1, sha2, shaDev = gitHubScanAPI, gitHubScanSHA1, gitHubScanSHA2, gitHubScanSHADev
 	contents := func(ref, json string) httpmock.Expectation {
 		return httpmock.Expectation{URL: api + "/contents/composer.json?ref=" + ref, Body: `{"encoding":"base64","content":"` + b64(json) + `"}`}
 	}
@@ -538,8 +540,7 @@ func TestVcsRepository_GitHubScan(t *testing.T) {
 		return httpmock.Expectation{URL: api + "/commits/" + ref, Body: `{"commit": {"committer":{ "date": "2020-01-02T03:04:05Z"}}}`}
 	}
 
-	http := httpmock.New()
-	http.Expects([]httpmock.Expectation{
+	return []httpmock.Expectation{
 		{URL: api, Body: `{"default_branch": "main", "owner": {"login": "composer"}, "name": "packagist", "has_issues": true}`},
 		// the root identifier's composer.json
 		contents("main", `{"name": "composer/packagist"}`),
@@ -554,13 +555,22 @@ func TestVcsRepository_GitHubScan(t *testing.T) {
 		{URL: api + "/contents/composer.json?ref=" + sha2, Status: 404},
 		// branches
 		contents(shaDev, `{"name": "composer/packagist", "time": "2021-01-01"}`),
-	}, true, nil)
+	}
+}
+
+func TestVcsRepository_GitHubScan(t *testing.T) {
+	t.Parallel()
+
+	const api, sha1, sha2 = gitHubScanAPI, gitHubScanSHA1, gitHubScanSHA2
+
+	http := httpmock.New()
+	http.Expects(gitHubScanExpectations(), true, nil)
 
 	ioi := newTestIO()
 	ioi.veryVerbose = true
 
 	cfg := newConfig(t, t.TempDir())
-	r, err := NewVcsRepository(php.ArrayOf("url", "https://github.com/composer/packagist", "type", "github"), ioi, cfg.ForHTTP(), http, nil, Options{})
+	r, err := NewVcsRepository(php.ArrayOf("url", gitHubScanURL, "type", "github"), ioi, cfg.ForHTTP(), http, nil, Options{})
 	noErr(t, err)
 
 	got := prettyVersions(t, r)

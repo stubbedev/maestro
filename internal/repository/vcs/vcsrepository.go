@@ -3,6 +3,7 @@
 package vcs
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -65,6 +66,27 @@ type VcsRepository struct {
 	// "only-branches" and "exclude-branches" repo config; nil without one.
 	onlyBranchesRegex    *php.Regexp
 	excludeBranchesRegex *php.Regexp
+
+	// defaultDrivers tells whether drivers are DefaultDrivers().
+	defaultDrivers bool
+	// scan is the outcome of initialize's reading of the repository,
+	// nil until it completed with the default loader; inherited is the
+	// scan of a repository of the same configuration this one loads its
+	// packages from instead (InheritState).
+	scan, inherited *vcsScan
+	// loading is the package data the scan in progress loaded.
+	loading []*php.Array
+}
+
+// vcsScan is what initialize read of a repository: the data it loaded
+// packages from, in order, and what else it learnt.
+type vcsScan struct {
+	driver                     Driver
+	packageName                string
+	packages                   []*php.Array
+	branchErrorOccurred        bool
+	emptyReferences            []string
+	versionTransportExceptions TransportErrors
 }
 
 var (
@@ -89,6 +111,7 @@ func NewVcsRepository(repoConfig *php.Array, ioi io.IO, config http.Config, http
 
 	if len(r.drivers) == 0 {
 		r.drivers = DefaultDrivers()
+		r.defaultDrivers = true
 	}
 
 	repoConfig = repoConfig.Clone()
@@ -266,6 +289,10 @@ func (r *VcsRepository) writeVeryVerbose(msg string) {
 // and branch.
 func (r *VcsRepository) initialize() error {
 	r.InitializeBase()
+	if r.inherited != nil && r.loader == nil {
+		return r.loadScan(r.inherited)
+	}
+	defaultLoader := r.loader == nil
 
 	driver, err := r.Driver()
 	if err != nil {
@@ -280,6 +307,7 @@ func (r *VcsRepository) initialize() error {
 	if r.loader == nil {
 		r.loader = loader.NewArrayLoader(r.versionParser, false)
 	}
+	r.loading = nil
 
 	hasRootIdentifierComposerJSON, err := r.readRootComposerJSON(driver)
 	if err != nil {
@@ -313,6 +341,67 @@ func (r *VcsRepository) initialize() error {
 
 		return &repository.InvalidRepositoryError{Message: "No valid composer.json was found in any branch or tag of " + util.SanitizeURL(r.url) + ", could not load a package from it."}
 	}
+
+	if defaultLoader {
+		r.scan = &vcsScan{
+			driver:                     driver,
+			packageName:                r.packageName,
+			packages:                   r.loading,
+			branchErrorOccurred:        r.branchErrorOccurred,
+			emptyReferences:            r.emptyReferences,
+			versionTransportExceptions: r.versionTransportExceptions,
+		}
+	}
+	r.loading = nil
+
+	return nil
+}
+
+// load loads the package of data, recording data for the scan.
+func (r *VcsRepository) load(data *php.Array) (pkg.PackageInterface, error) {
+	p, err := r.loader.Load(data, pkg.ClassCompletePackage)
+	if err != nil {
+		return nil, err
+	}
+	r.loading = append(r.loading, data.Clone())
+
+	return p, nil
+}
+
+// InheritState implements repository.StateInheritor: a repository of the
+// same configuration, read with the default drivers and loader and no
+// version cache, passes on its scan, from which this one loads its
+// packages when initialized instead of reading the repository again.
+func (r *VcsRepository) InheritState(previous repository.RepositoryInterface) bool {
+	prev, ok := previous.(*VcsRepository)
+	if !ok || prev.url != r.url || prev.scan == nil || !php.StrictEquals(prev.repoConfig, r.repoConfig) ||
+		!r.defaultDrivers || !prev.defaultDrivers || r.versionCache != nil || prev.versionCache != nil {
+		return false
+	}
+	r.inherited = prev.scan
+
+	return true
+}
+
+// loadScan loads the packages of scan, and takes on what else it learnt.
+func (r *VcsRepository) loadScan(scan *vcsScan) error {
+	r.driver = scan.driver
+	r.packageName = scan.packageName
+	r.branchErrorOccurred = scan.branchErrorOccurred
+	r.emptyReferences = slices.Clone(scan.emptyReferences)
+	r.versionTransportExceptions = scan.versionTransportExceptions
+	r.versionParser = pkg.NewVersionParser()
+	r.loader = loader.NewArrayLoader(r.versionParser, false)
+	for _, data := range scan.packages {
+		p, err := r.loader.Load(data.Clone(), pkg.ClassCompletePackage)
+		if err != nil {
+			return err
+		}
+		if err := r.AddPackage(p); err != nil {
+			return err
+		}
+	}
+	r.scan = scan
 
 	return nil
 }
@@ -515,7 +604,7 @@ func (r *VcsRepository) loadTag(driver Driver, tag, identifier, parsedTag string
 
 	r.writeVeryVerbose("Importing tag " + tag + " (" + versionNormalized + ")")
 
-	p, err := r.loader.Load(r.preProcess(driver, data, identifier), pkg.ClassCompletePackage)
+	p, err := r.load(r.preProcess(driver, data, identifier))
 	if err != nil {
 		return err
 	}
@@ -675,7 +764,7 @@ func (r *VcsRepository) loadBranch(driver Driver, branch, identifier, version, p
 
 	packageData := r.preProcess(driver, data, identifier)
 
-	p, err := r.loader.Load(packageData, pkg.ClassCompletePackage)
+	p, err := r.load(packageData)
 	if err != nil {
 		return err
 	}
@@ -875,7 +964,7 @@ func (r *VcsRepository) cachedPackageVersion(version, identifier string, isDefau
 		return nil, false, nil
 	}
 
-	p, err = r.loader.Load(cachedPackage, pkg.ClassCompletePackage)
+	p, err = r.load(cachedPackage)
 
 	return p, false, err
 }
