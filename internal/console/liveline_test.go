@@ -3,6 +3,8 @@ package console
 import (
 	"bytes"
 	"testing"
+
+	"github.com/stubbedev/maestro/internal/php"
 )
 
 func TestLiveLine_AroundWritesAboveTheLine(t *testing.T) {
@@ -16,7 +18,7 @@ func TestLiveLine_AroundWritesAboveTheLine(t *testing.T) {
 	l.Clear()
 	l.Around(func() { out.Write("after", true, OutputNormal) })
 
-	eq(t, buf.String(), "before\n"+"\rwaiting\x1b[K"+"\r\x1b[K"+"message\n"+"\rwaiting\x1b[K"+"\r\x1b[K"+"after\n")
+	eq(t, buf.String(), "before"+php.EOL+"\rwaiting\x1b[K"+"\r\x1b[K"+"message"+php.EOL+"\rwaiting\x1b[K"+"\r\x1b[K"+"after"+php.EOL)
 }
 
 func TestNewLiveLine_IsNilOffATerminal(t *testing.T) {
