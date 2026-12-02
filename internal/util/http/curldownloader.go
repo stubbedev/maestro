@@ -38,6 +38,10 @@ type curlAttributes struct {
 	storeAuth   StoreAuth
 	// ipResolve is 4 or 6 to force the IP version, 0 for null.
 	ipResolve int
+	// silentAuth adds the stored credentials without the message
+	// announcing them: a prefetched transfer, which the request taking it
+	// announces as it is made.
+	silentAuth bool
 }
 
 type curlJob struct {
@@ -342,7 +346,7 @@ func (c *CurlDownloader) buildTransfer(origin, url string, options *php.Array, a
 		return nil, nil, nil, err
 	}
 
-	options = c.authHelper.addAuthenticationOptions(options, origin, url)
+	options = c.authHelper.addAuthenticationOptions(options, origin, url, !attributes.silentAuth)
 
 	if options, err = initOptions(url, options, true, c.rt); err != nil {
 		return nil, nil, nil, err
@@ -356,12 +360,13 @@ func (c *CurlDownloader) buildTransfer(origin, url string, options *php.Array, a
 // prefetch starts, without output, the transfer initDownload would make
 // for url and options (deliberate deviation 3): a later download of the
 // same request takes its result instead of waiting for the network
-// (transportPool.doOrTake). Requests whose preparation could print or
-// prompt (stored credentials, an insecure URL) or that a callback vets are
-// left alone. spool writes the body to an unlinked temporary file, for a
+// (transportPool.doOrTake). Stored credentials are added without their
+// message, which the request announces. Requests whose preparation could
+// print or prompt (custom header credentials, which may warn, an insecure
+// URL) or that a callback vets are left alone. spool writes the body to an unlinked temporary file, for a
 // download into a file (prefetchcopy.go). c.mu is held.
 func (c *CurlDownloader) prefetch(origin, url string, options *php.Array, urgent, spool bool) *prefetchedTransfer {
-	if _, found := FindAuthOrigin(c.io, origin); found {
+	if authOrigin, found := FindAuthOrigin(c.io, origin); found && authString(c.io.Authentication(authOrigin).Password) == "custom-headers" {
 		return nil
 	}
 	if _, ok := path(options, "prevent_url_access_callable"); ok {
@@ -379,7 +384,7 @@ func (c *CurlDownloader) prefetch(origin, url string, options *php.Array, urgent
 		}
 	}
 
-	attributes := curlAttributes{retryAuthFailure: true}
+	attributes := curlAttributes{retryAuthFailure: true, silentAuth: true}
 	switch v, _ := util.GetEnv("COMPOSER_IPRESOLVE"); v {
 	case "4":
 		attributes.ipResolve = 4

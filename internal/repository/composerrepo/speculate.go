@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/maestro/internal/pkg/version"
 	"github.com/stubbedev/maestro/internal/repository"
 	"github.com/stubbedev/maestro/internal/semver"
+	"github.com/stubbedev/maestro/internal/util/http"
 )
 
 var _ repository.LoadSpeculator = (*ComposerRepository)(nil)
@@ -23,7 +24,7 @@ var _ repository.LoadSpeculator = (*ComposerRepository)(nil)
 // responsePrefetcher is the part of HttpDownloader that starts requests
 // ahead and lets a speculative reader see their responses.
 type responsePrefetcher interface {
-	prefetcher
+	http.Prefetcher
 	PrefetchResponse(url string, options *php.Array) func() (status int, body string, ok bool)
 }
 

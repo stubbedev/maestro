@@ -251,11 +251,20 @@ func (d *GitHubDriver) getFundingInfo() (*php.Array, error) {
 	return d.fundingInfo, nil
 }
 
+// fundingFileURLs are the FUNDING.yml files funding is read from, in
+// order: the repository's, then the owner's.
+func (d *GitHubDriver) fundingFileURLs() []string {
+	return []string{d.repoAPIURL() + "/contents/.github/FUNDING.yml", d.apiURL() + "/repos/" + d.owner + "/.github/contents/FUNDING.yml"}
+}
+
+// fundingFileOptions are the HTTP options of a FUNDING.yml request.
+func fundingFileOptions() *php.Array { return php.ArrayOf("retry-auth-failure", false) }
+
 // fetchFundingFile returns the content of the first FUNDING.yml found,
 // the repository's or the owner's, empty when neither has one.
 func (d *GitHubDriver) fetchFundingFile() (string, error) {
-	for _, file := range []string{d.repoAPIURL() + "/contents/.github/FUNDING.yml", d.apiURL() + "/repos/" + d.owner + "/.github/contents/FUNDING.yml"} {
-		r, err := d.httpDownloader.Get(file, php.ArrayOf("retry-auth-failure", false))
+	for _, file := range d.fundingFileURLs() {
+		r, err := d.httpDownloader.Get(file, fundingFileOptions())
 		if err != nil {
 			if isTransportError(err) {
 				continue
@@ -765,6 +774,7 @@ func (d *GitHubDriver) fetchRootIdentifier() error {
 
 	d.hasIssues = php.ToBool(d.repoData.Path("has_issues"))
 	d.isArchived = php.ToBool(d.repoData.Path("archived"))
+	d.prefetchMetadata()
 
 	return nil
 }

@@ -11,12 +11,8 @@ import (
 	"github.com/stubbedev/maestro/internal/php"
 	"github.com/stubbedev/maestro/internal/pkg"
 	"github.com/stubbedev/maestro/internal/pkg/version"
+	"github.com/stubbedev/maestro/internal/util/http"
 )
-
-// prefetcher is the part of HttpDownloader that starts requests ahead.
-type prefetcher interface {
-	Prefetch(url string, options *php.Array)
-}
 
 // PrefetchPackages starts, without output, the conditional requests that
 // loading names will make: this repository's root file when it is not
@@ -83,7 +79,7 @@ func metadataFiles(name string, acceptableStabilities, stabilityFlags *php.Array
 // ahead use: the root file's when it is loaded, else the one its cached
 // copy names, after prefetching the root file's request (that request may
 // still change it: then nothing matches).
-func (r *ComposerRepository) aheadMetadataURL(p prefetcher) string {
+func (r *ComposerRepository) aheadMetadataURL(p http.Prefetcher) string {
 	metadataURL, _, _ := r.aheadRoot(p)
 
 	return metadataURL
@@ -91,7 +87,7 @@ func (r *ComposerRepository) aheadMetadataURL(p prefetcher) string {
 
 // aheadRoot is aheadMetadataURL, with the notify URL createPackages will
 // use (notifyOK false when it cannot be told).
-func (r *ComposerRepository) aheadRoot(p prefetcher) (metadataURL, notifyURL string, notifyOK bool) {
+func (r *ComposerRepository) aheadRoot(p http.Prefetcher) (metadataURL, notifyURL string, notifyOK bool) {
 	if r.rootLoaded {
 		return r.lazyProvidersURL, r.notifyURL, true
 	}
@@ -131,8 +127,8 @@ func (r *ComposerRepository) aheadRoot(p prefetcher) (metadataURL, notifyURL str
 // prefetcher is the downloader to prefetch with, nil when this repository
 // may not: no cache to read the If-Modified-Since from, or a
 // PRE_FILE_DOWNLOAD listener that could change the requests.
-func (r *ComposerRepository) prefetcher() prefetcher {
-	p, ok := r.httpDownloader.(prefetcher)
+func (r *ComposerRepository) prefetcher() http.Prefetcher {
+	p, ok := r.httpDownloader.(http.Prefetcher)
 	if !ok || r.cache == nil {
 		return nil
 	}

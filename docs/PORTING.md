@@ -335,6 +335,15 @@ These change frozen behaviour on purpose; nothing else may.
    URL), from the original URL when that fails in any way, and never when
    a `PRE_FILE_DOWNLOAD` listener could change the request
    (`internal/downloader/codeload.go`).
+   Requests known to come next are prefetched: Composer repositories'
+   metadata, and the GitHub driver's reads of a repository (its
+   composer.json, root commit, tags, branches and funding file) as soon
+   as its root identifier is known
+   (`internal/repository/vcs/githubprefetch.go`).
+   A prefetch carries the origin's stored credentials as the request
+   itself would, without announcing them; only `custom-headers`
+   credentials are never prefetched. The request that follows takes the
+   prefetched response, and announces the credentials as Composer does.
 4. **self-update** updates maestro from its GitHub releases.
 5. **Plugins** run in maestro's own PHP shim (`internal/plugin/php`), which
    reimplements Composer's public PHP plugin API, not Composer's code.

@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/maestro/internal/console"
 	"github.com/stubbedev/maestro/internal/io"
 	"github.com/stubbedev/maestro/internal/php"
+	"github.com/stubbedev/maestro/internal/util"
 )
 
 func newPrefetchDownloader(t *testing.T) (*HttpDownloader, *io.BufferIO) {
@@ -108,6 +109,47 @@ func TestHttpDownloader_PrefetchIsTakenByTheSameRequest(t *testing.T) {
 	}
 	if n := calls.Load(); n != 2 {
 		t.Errorf("%d requests reached the server, want 2", n)
+	}
+}
+
+// A request to an origin with stored credentials is prefetched with them,
+// silently; the request taking it announces them as it does without a
+// prefetch.
+func TestHttpDownloader_PrefetchCarriesStoredCredentials(t *testing.T) {
+	var calls atomic.Int32
+	var authorization atomic.Value
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		authorization.Store(r.Header.Get("Authorization"))
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+
+	h, b := newPrefetchDownloader(t)
+	ssl, _ := h.options.At("ssl").(*php.Array)
+	cafile, _ := optionString(ssl, "cafile")
+	ValidateCaFile(cafile, nil)
+	password := "secret"
+	b.SetAuthentication(util.GetOrigin(srv.URL, nil), "user", &password)
+	mark := len(b.Output())
+
+	h.Prefetch(srv.URL+"/a.json", nil)
+	waitFor(t, func() bool { return calls.Load() == 1 })
+	if out := b.Output()[mark:]; out != "" {
+		t.Fatalf("the prefetch printed %q", out)
+	}
+	if got := authorization.Load(); got != basicAuthHeader("user", "secret")[len("Authorization: "):] {
+		t.Errorf("the prefetch sent Authorization %q", got)
+	}
+
+	if _, err := h.Get(srv.URL+"/a.json", nil); err != nil {
+		t.Fatal(err)
+	}
+	if n := calls.Load(); n != 1 {
+		t.Errorf("%d requests reached the server, want 1", n)
+	}
+	if out := b.Output()[mark:]; !strings.Contains(out, `Using HTTP basic authentication with username "user"`) {
+		t.Errorf("the request does not announce its credentials:\n%s", out)
 	}
 }
 

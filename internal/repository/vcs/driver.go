@@ -309,12 +309,18 @@ func (d *vcsDriver) HasComposerFile(identifier string) (bool, error) {
 // getContents ports VcsDriver::getContents: a GET of url with the
 // repository's options.
 func (d *vcsDriver) getContents(url string) (*http.Response, error) {
+	return d.httpDownloader.Get(url, d.requestOptions())
+}
+
+// requestOptions are the HTTP options of the repository's requests: its
+// configured "options".
+func (d *vcsDriver) requestOptions() *php.Array {
 	options, _ := d.repoConfig.GetArray("options")
 	if options == nil {
-		options = php.NewArray()
+		return php.NewArray()
 	}
 
-	return d.httpDownloader.Get(url, options)
+	return options
 }
 
 // newCache is new Cache($this->io, $dir) with setReadOnly(cache-read-only).

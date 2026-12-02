@@ -454,12 +454,12 @@ const gitLabCIJobTokenMarker = "gitlab-ci-token" //nolint:gosec // a credential 
 // $url): a copy of options with the origin's credentials added as headers
 // (or ssl options for client certificates).
 func (h *AuthHelper) AddAuthenticationOptions(options *php.Array, origin, url string) *php.Array {
-	return h.addAuthenticationOptions(options.Clone(), origin, url)
+	return h.addAuthenticationOptions(options.Clone(), origin, url, true)
 }
 
 // addAuthenticationOptions is AddAuthenticationOptions modifying options,
 // which the caller owns.
-func (h *AuthHelper) addAuthenticationOptions(options *php.Array, origin, url string) *php.Array {
+func (h *AuthHelper) addAuthenticationOptions(options *php.Array, origin, url string, announce bool) *php.Array {
 	httpOptions := HTTPOptions(options)
 
 	headerLines, isArray := httpOptions.At("header").(*php.Array)
@@ -480,7 +480,7 @@ func (h *AuthHelper) addAuthenticationOptions(options *php.Array, origin, url st
 	}
 
 	message := h.applyAuthentication(options, headerLines, authOrigin, url, h.io.Authentication(authOrigin))
-	if message != "" && h.markDisplayed(authOrigin, message) {
+	if announce && message != "" && h.markDisplayed(authOrigin, message) {
 		h.io.WriteError(message, true, io.Debug)
 	}
 

@@ -16,6 +16,12 @@ type Getter interface {
 	Get(url string, options *php.Array) (*Response, error)
 }
 
+// Prefetcher is the part of HttpDownloader that starts requests ahead
+// (HttpDownloader.Prefetch). *HttpDownloader implements it.
+type Prefetcher interface {
+	Prefetch(url string, options *php.Array)
+}
+
 // Process is ProcessExecutor::execute, which the auth utilities use to read
 // tokens from git config. *util.ProcessExecutor implements it.
 type Process interface {
