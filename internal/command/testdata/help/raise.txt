@@ -11,7 +11,6 @@ Options:
   -t, --target=TARGET                            How far to raise: "latest" (default), "minor" (stay within the current major version) or "patch" (stay within the current minor version). [default: "latest"]
   -D, --dev-only                                 Only raise requirements in "require-dev".
   -R, --no-dev-only                              Only raise requirements in "require".
-      --skip-blocked                             Leave out the raises that do not resolve together with the others and install the rest.
       --dry-run                                  Outputs the raises, but will not change anything.
   -f, --format=FORMAT                            Format of the output: text or json [default: "text"]
       --ignore-platform-req=IGNORE-PLATFORM-REQ  Ignore a specific platform requirement (php & ext- packages). (multiple values allowed)
@@ -37,9 +36,9 @@ Help:
   exact 1.2.3 becomes 3.1.0. Other constraints (ranges, ||, wildcards,
   branches, aliases) are reported and left as they are.
   
-  When the raised requirements do not resolve together, nothing changes and the
-  raises that block are reported with the reason; --skip-blocked installs the
-  others instead.
+  A requirement whose latest release does not resolve with the others is raised
+  to the latest release that does, and kept as it is when no newer release does;
+  both are reported with the reason.
   
   This command is maestro's own; Composer has no equivalent.
   

@@ -377,8 +377,9 @@ var coverage = []entry{
 		Tests: []Proof{
 			Positive(Go(TestRaiseCommand_RewritesEachOperatorAndSkipsTheRest)),
 			Positive(Go(TestRaiseCommand_InstallsTheRaises)),
-			Positive(Go(TestRaiseCommand_SkipBlocked)),
-			Negative(Go(TestRaiseCommand_ConflictChangesNothing)),
+			Positive(Go(TestRaiseCommand_KeepsWhatNoNewerReleaseResolves)),
+			Positive(Go(TestRaiseCommand_HoldsBackToTheLatestReleaseThatResolves)),
+			Positive(Go(TestRaiseCommand_RaisesWhatOnlyResolvesTogether)),
 			Negative(Go(TestRaiseCommand_InvalidTarget)),
 		},
 	}),

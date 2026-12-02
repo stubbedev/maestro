@@ -165,7 +165,8 @@ func TestRaiseCommand_RewritesEachOperatorAndSkipsTheRest(t *testing.T) {
             "reason": "not-installed"
         }
     ],
-    "blocked": []
+    "held-back": [],
+    "kept": []
 }
 `
 	if s.Code != 0 || s.Stdout != want {
@@ -312,28 +313,12 @@ func raiseConflictProject(t *testing.T) {
 	}
 }
 
-func TestRaiseCommand_ConflictChangesNothing(t *testing.T) {
-	raiseConflictProject(t)
-	jsonBefore, lockBefore := readFile(t, "composer.json"), readFile(t, "composer.lock")
-
-	s := runRaise(t, "--format", "json")
-
-	if s.Code != 1 {
-		t.Errorf("exit %d, want 1", s.Code)
-	}
-	if readFile(t, "composer.json") != jsonBefore || readFile(t, "composer.lock") != lockBefore {
-		t.Error("a raise that does not resolve changed composer.json or composer.lock")
-	}
-	blockedPart := s.Stdout[strings.Index(s.Stdout, `"blocked"`):]
-	if !strings.Contains(blockedPart, `"name": "b/b"`) || !strings.Contains(blockedPart, "b/b 2.0.0 requires a/a ^1") || strings.Contains(blockedPart, `"name": "a/a"`) {
-		t.Errorf("blocked:\n%s", blockedPart)
-	}
-}
-
-func TestRaiseCommand_SkipBlocked(t *testing.T) {
+// A requirement no newer release of which resolves with the others is
+// kept as it is, with why, and the others are raised.
+func TestRaiseCommand_KeepsWhatNoNewerReleaseResolves(t *testing.T) {
 	raiseConflictProject(t)
 
-	s := runRaise(t, "--skip-blocked", true)
+	s := runRaise(t)
 
 	if s.Code != 0 {
 		t.Fatalf("exit %d\n%s", s.Code, s.Stderr)
@@ -349,23 +334,38 @@ func TestRaiseCommand_SkipBlocked(t *testing.T) {
 	if !strings.Contains(lock, `"version": "2.1.4"`) || !strings.Contains(lock, `"version": "1.1.5"`) {
 		t.Errorf("composer.lock does not lock the raised versions:\n%s", lock)
 	}
-	if !strings.Contains(s.Stderr, "Blocked b/b (require): ~1.0 => ~2.0 does not resolve.") {
-		t.Errorf("stderr does not name the blocked raise:\n%s", s.Stderr)
+	if !strings.Contains(s.Stderr, "Kept b/b (require) at ~1.0: ~2.0 does not resolve, nor does any smaller raise.") {
+		t.Errorf("stderr does not name the requirement kept:\n%s", s.Stderr)
 	}
 	progress := "Looking up the latest releases of 3 packages\n" +
 		"Resolving 3 raised requirements\n" +
 		"  - Setting aside 2 raised requirements involved in conflicts, resolving the other 1\n" +
 		"Retrying 2 raised requirements set aside\n" +
 		"  - a/a ^2.1\n" +
-		"  - b/b ~2.0\n"
+		"  - b/b ~2.0\n" +
+		"Looking for the latest releases that resolve of 1 requirement\n"
 	if !strings.HasPrefix(s.Stderr, progress) {
 		t.Errorf("stderr does not report the progress:\n%s\nwant prefix:\n%s", s.Stderr, progress)
 	}
 }
 
+func TestRaiseCommand_ReportsTheRequirementsKept(t *testing.T) {
+	raiseConflictProject(t)
+
+	s := runRaise(t, "--format", "json")
+
+	if s.Code != 0 {
+		t.Fatalf("exit %d\n%s", s.Code, s.Stderr)
+	}
+	keptPart := s.Stdout[strings.Index(s.Stdout, `"kept"`):]
+	if !strings.Contains(keptPart, `"name": "b/b"`) || !strings.Contains(keptPart, "b/b 2.0.0 requires a/a ^1") || strings.Contains(keptPart, `"name": "a/a"`) {
+		t.Errorf("kept:\n%s", keptPart)
+	}
+}
+
 // Raises that only resolve together, a library's new major and a package
-// whose new major needs it, are raised together; a raise that conflicts
-// with them stays blocked.
+// whose new major needs it, are raised together; a requirement whose
+// raise conflicts with them is kept.
 func TestRaiseCommand_RaisesWhatOnlyResolvesTogether(t *testing.T) {
 	commandtest.InitTempComposer(t, `{`+raiseRepository(map[string][]string{
 		"a/a": {"1.0.0", "2.0.0"},
@@ -380,7 +380,7 @@ func TestRaiseCommand_RaisesWhatOnlyResolvesTogether(t *testing.T) {
 		t.Fatalf("update: %d %v\n%s", s.Code, s.Err, s.Stderr)
 	}
 
-	s := runRaise(t, "--skip-blocked", true)
+	s := runRaise(t)
 
 	if s.Code != 0 {
 		t.Fatalf("exit %d\n%s", s.Code, s.Stderr)
@@ -392,9 +392,76 @@ func TestRaiseCommand_RaisesWhatOnlyResolvesTogether(t *testing.T) {
 		}
 	}
 	assertLockFresh(t)
-	for _, want := range []string{"  - a/a ^2.0 together with b/b\n", "Blocked c/c (require): ^1.0 => ^2.0 does not resolve."} {
+	for _, want := range []string{"  - a/a ^2.0 together with b/b\n", "Kept c/c (require) at ^1.0: ^2.0 does not resolve, nor does any smaller raise."} {
 		if !strings.Contains(s.Stderr, want) {
 			t.Errorf("stderr lacks %q:\n%s", want, s.Stderr)
+		}
+	}
+}
+
+// heldBackProject requires a/a ^1.0, whose 2.0.0 and 1.6.0 conflict with
+// the c/c it also requires: 1.5.0 is the latest release that resolves.
+func heldBackProject(t *testing.T) {
+	t.Helper()
+	commandtest.InitTempComposer(t, `{`+raiseRepository(map[string][]string{
+		"a/a": {"1.0.0", "1.5.0", "1.6.0", "2.0.0"},
+		"c/c": {"1.0.0"},
+	}, map[string]string{"c/c@1.0.0": `{"a/a": "<1.6"}`})+`, "require": {"a/a": "^1.0", "c/c": "^1.0"}}`, nil, nil, true)
+	if s := commandtest.GetApplicationTester(t).RunStreams("command", "update", "--no-audit", true, "--prefer-lowest", true); s.Err != nil || s.Code != 0 {
+		t.Fatalf("update: %d %v\n%s", s.Code, s.Err, s.Stderr)
+	}
+}
+
+// A requirement whose latest release does not resolve is raised to the
+// latest release that does.
+func TestRaiseCommand_HoldsBackToTheLatestReleaseThatResolves(t *testing.T) {
+	heldBackProject(t)
+
+	s := runRaise(t)
+
+	if s.Code != 0 {
+		t.Fatalf("exit %d\n%s", s.Code, s.Stderr)
+	}
+	if composerJSON := readFile(t, "composer.json"); !strings.Contains(composerJSON, `"a/a": "^1.5"`) {
+		t.Errorf("a/a was not raised to ^1.5:\n%s", composerJSON)
+	}
+	assertLockFresh(t)
+	if lock := readFile(t, "composer.lock"); !strings.Contains(lock, `"version": "1.5.0"`) {
+		t.Errorf("composer.lock does not lock a/a 1.5.0:\n%s", lock)
+	}
+	for _, want := range []string{
+		"Looking for the latest releases that resolve of 1 requirement\n  - a/a ^1.5\n  - a/a ^1.6\n",
+		"Held back a/a (require): ^1.0 => ^2.0 does not resolve, raising to ^1.5, the latest release that does.",
+	} {
+		if !strings.Contains(s.Stderr, want) {
+			t.Errorf("stderr lacks %q:\n%s", want, s.Stderr)
+		}
+	}
+}
+
+func TestRaiseCommand_ReportsTheRaisesHeldBack(t *testing.T) {
+	heldBackProject(t)
+
+	s := runRaise(t, "--format", "json")
+
+	if s.Code != 0 {
+		t.Fatalf("exit %d\n%s", s.Code, s.Stderr)
+	}
+	for _, want := range []string{
+		`"name": "a/a",
+            "section": "require",
+            "from": "^1.0",
+            "to": "^1.5",`,
+		`"held-back": [
+        {
+            "name": "a/a",
+            "section": "require",
+            "from": "^1.0",
+            "to": "^2.0",`,
+		`"kept": []`,
+	} {
+		if !strings.Contains(s.Stdout, want) {
+			t.Errorf("stdout lacks %s:\n%s", want, s.Stdout)
 		}
 	}
 }

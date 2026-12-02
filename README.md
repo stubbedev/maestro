@@ -186,8 +186,9 @@ maestro's test suite goes well beyond the one it was ported from: close to
   `policy.advisories.block`, what resolves.
 - `maestro raise` (maestro's own) raises composer.json's
   requirements to their latest releases, across major versions, keeping
-  each constraint's operator, and installs them in one update; it changes
-  nothing when they do not resolve and names the requirements that block.
+  each constraint's operator, and installs them in one update; a
+  requirement whose latest release does not resolve with the others is
+  raised to the latest release that does, or kept, with the reason.
 
 [docs/PORTING.md](docs/PORTING.md#the-contract) defines the full contract
 and lists every

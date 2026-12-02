@@ -113,8 +113,9 @@ type skipped struct {
 	reason skipReason
 }
 
-// blocked is a raise that does not resolve, with why.
-type blocked struct {
+// unresolved is a raise to a requirement's latest release that does not
+// resolve, with why.
+type unresolved struct {
 	raise
 	problems *resolver.ProblemReport
 }
@@ -123,7 +124,11 @@ type blocked struct {
 type raisePlan struct {
 	raises  []raise
 	skipped []skipped
-	blocked []blocked
+	// heldBack are the raises to latest releases that do not resolve, in
+	// place of which raises lists the latest releases that do; kept are
+	// those of requirements no newer release of which resolves.
+	heldBack, kept []unresolved
+	targets        *raiseLookup
 }
 
 // constraintOperator is the operator of a constraint raise can rewrite.
@@ -191,12 +196,22 @@ func (c raisableConstraint) rewrite(target pkg.PackageInterface, numbers []strin
 // raisesLowerBound is whether the constraint to requires a higher version
 // than from does: ^0.21.0 does not raise ^0.21, nor ^4.0 ^4.
 func raisesLowerBound(from semver.ConstraintInterface, to string) (bool, error) {
-	parsed, err := pkg.NewVersionParser().ParseConstraints(to)
+	lowerBound, err := constraintLowerBound(to)
 	if err != nil {
 		return false, err
 	}
 
-	return semver.VersionCompare(parsed.LowerBound().Version(), from.LowerBound().Version()) > 0, nil
+	return semver.VersionCompare(lowerBound, from.LowerBound().Version()) > 0, nil
+}
+
+// constraintLowerBound is the lowest version the constraint allows.
+func constraintLowerBound(constraint string) (string, error) {
+	parsed, err := pkg.NewVersionParser().ParseConstraints(constraint)
+	if err != nil {
+		return "", err
+	}
+
+	return parsed.LowerBound().Version(), nil
 }
 
 // versionNumbers are the four numeric parts of a normalized version, as in
@@ -245,7 +260,6 @@ func NewRaiseCommand() *RaiseCommand {
 			optionWithSuggestions("target", "t", console.OptionValueRequired, `How far to raise: "latest" (default), "minor" (stay within the current major version) or "patch" (stay within the current minor version).`, "latest", raiseTargetNames...),
 			console.MustOption("dev-only", "D", console.OptionValueNone, `Only raise requirements in "require-dev".`, nil),
 			console.MustOption("no-dev-only", "R", console.OptionValueNone, `Only raise requirements in "require".`, nil),
-			console.MustOption("skip-blocked", "", console.OptionValueNone, "Leave out the raises that do not resolve together with the others and install the rest.", nil),
 			console.MustOption("dry-run", "", console.OptionValueNone, "Outputs the raises, but will not change anything.", nil),
 			formatOption("Format of the output: text or json", "text", jsonTextFormats),
 			console.MustOption("ignore-platform-req", "", console.OptionValueRequired|console.OptionValueIsArray, "Ignore a specific platform requirement (php & ext- packages).", nil),
@@ -259,9 +273,9 @@ Each constraint keeps its operator: <comment>^1.2</comment> becomes <comment>^3.
 exact <comment>1.2.3</comment> becomes <comment>3.1.0</comment>. Other constraints (ranges, <comment>||</comment>, wildcards,
 branches, aliases) are reported and left as they are.
 
-When the raised requirements do not resolve together, nothing changes and the
-raises that block are reported with the reason; <info>--skip-blocked</info> installs the
-others instead.
+A requirement whose latest release does not resolve with the others is raised
+to the latest release that does, and kept as it is when no newer release does;
+both are reported with the reason.
 
 This command is maestro's own; Composer has no equivalent.
 `)
@@ -315,11 +329,11 @@ func (c *RaiseCommand) Execute(in console.Input, out console.Output) (int, error
 	if err := c.partition(in, comp, &plan, locked); err != nil {
 		return 0, err
 	}
-	if len(plan.blocked) > 0 && (!console.BoolOption(in, "skip-blocked") || len(plan.raises) == 0) {
-		return 1, c.report(out, format, composerJSONPath, plan, reportBlocked)
-	}
 	if err := c.report(out, format, composerJSONPath, plan, reportApply); err != nil {
 		return 0, err
+	}
+	if len(plan.raises) == 0 {
+		return 0, nil
 	}
 
 	return c.apply(in, out, composerJSONPath, plan.raises, locked)
@@ -376,17 +390,14 @@ func (c *RaiseCommand) plan(in console.Input, comp *composer.Composer, target ra
 	if err != nil {
 		return raisePlan{}, err
 	}
-	finder := latestFinder{io: c.IO(), comp: comp, repositorySet: set, platformRepo: platformRepo, platformReqFilter: platformReqFilter, cooldown: cooldown}
-
-	type candidate struct {
-		ref        requirementRef
-		link       *pkg.Link
-		form       raisableConstraint
-		locked     pkg.PackageInterface
-		lowerBound []string
+	targets := &raiseLookup{
+		finder:   latestFinder{io: c.IO(), comp: comp, repositorySet: set, platformRepo: platformRepo, platformReqFilter: platformReqFilter, cooldown: cooldown},
+		selector: version.NewVersionSelector(set, nil),
+		target:   target,
+		sources:  map[requirementRef]raiseSource{},
 	}
-	var plan raisePlan
-	var candidates []candidate
+	plan := raisePlan{targets: targets}
+	var candidates []raiseSource
 	for _, section := range sections {
 		for name, link := range rootLinks(comp.Package(), section).All() {
 			if pkg.IsPlatformPackage(name) {
@@ -427,7 +438,7 @@ func (c *RaiseCommand) plan(in console.Input, comp *composer.Composer, target ra
 
 				continue
 			}
-			candidates = append(candidates, candidate{ref, link, form, unaliased(locked), lowerBound})
+			candidates = append(candidates, raiseSource{ref, link, form, unaliased(locked), lowerBound})
 		}
 	}
 
@@ -442,62 +453,116 @@ func (c *RaiseCommand) plan(in console.Input, comp *composer.Composer, target ra
 		return raisePlan{}, err
 	}
 	lookup.show("checking the update policy (security advisories, filter lists)", false)
-	if finder.exclude, err = c.updatePolicyBlocks(in, comp, set, names); err != nil {
+	if targets.finder.exclude, err = c.updatePolicyBlocks(in, comp, set, names); err != nil {
 		return raisePlan{}, err
 	}
 
-	selector := version.NewVersionSelector(set, nil)
 	for _, cand := range candidates {
 		lookup.show(cand.ref.name, false)
 		lookup.advance()
-		found, err := finder.find(cand.locked, false, target == raiseMinor, target == raisePatch)
+		targets.sources[cand.ref] = cand
+		r, skip, err := targets.raiseBelow(cand, "")
 		if err != nil {
 			return raisePlan{}, err
 		}
-		latest := found.latest
-		var numbers []string
-		ok := latest != nil && !latest.IsDev()
-		if ok {
-			numbers, ok = versionNumbers(latest.Version())
-		}
-		if !ok {
-			plan.skipped = append(plan.skipped, skipped{cand.ref, skipNoRelease})
+		if skip != nil {
+			plan.skipped = append(plan.skipped, skipped{cand.ref, *skip})
 
 			continue
 		}
-		if semver.VersionCompare(latest.Version(), cand.link.Constraint().LowerBound().Version()) < 0 {
-			plan.skipped = append(plan.skipped, skipped{cand.ref, skipBehindConstraint})
-
-			continue
+		if r != nil {
+			plan.raises = append(plan.raises, *r)
 		}
-		recommended, err := selector.FindRecommendedRequireVersion(latest)
-		if err != nil {
-			return raisePlan{}, err
-		}
-		to, ok := cand.form.rewrite(latest, numbers, recommended)
-		if !ok {
-			plan.skipped = append(plan.skipped, skipped{cand.ref, skipNoRelease})
-
-			continue
-		}
-		raised, err := raisesLowerBound(cand.link.Constraint(), to)
-		if err != nil {
-			return raisePlan{}, err
-		}
-		if !raised {
-			continue
-		}
-		plan.raises = append(plan.raises, raise{
-			requirementRef: cand.ref,
-			to:             to,
-			version:        latest.PrettyVersion(),
-			level:          levelBetween(cand.lowerBound, numbers),
-		})
 	}
 
 	lookup.end(ui.CheckOK, "Looked up the latest releases of "+countOf(len(names), "package"))
 
 	return plan, nil
+}
+
+// raiseSource is a requirement raise may raise: its link, its
+// constraint's form, the version it is raised from and that version's
+// numbers.
+type raiseSource struct {
+	ref        requirementRef
+	link       *pkg.Link
+	form       raisableConstraint
+	locked     pkg.PackageInterface
+	lowerBound []string
+}
+
+// raiseLookup works out raises: it looks up the release a requirement is
+// raised to as show --latest does, and rewrites its constraint for it.
+type raiseLookup struct {
+	finder   latestFinder
+	selector *version.VersionSelector
+	target   raiseTarget
+	// sources are the requirements looked at, for raiseBelow.
+	sources map[requirementRef]raiseSource
+}
+
+// raiseBelow is the raise of src to its latest release older than below
+// ("" for any): nil when the constraint for that release would not raise
+// the requirement, a reason when the requirement is skipped.
+func (l *raiseLookup) raiseBelow(src raiseSource, below string) (*raise, *skipReason, error) {
+	finder := l.finder
+	if below != "" {
+		excluded := finder.exclude
+		finder.exclude = func(p pkg.PackageInterface) bool {
+			return semver.VersionCompare(p.Version(), below) >= 0 || excluded != nil && excluded(p)
+		}
+	}
+	found, err := finder.find(src.locked, false, l.target == raiseMinor, l.target == raisePatch)
+	if err != nil {
+		return nil, nil, err
+	}
+	latest := found.latest
+	var numbers []string
+	ok := latest != nil && !latest.IsDev()
+	if ok {
+		numbers, ok = versionNumbers(latest.Version())
+	}
+	if !ok {
+		return nil, new(skipNoRelease), nil
+	}
+	if semver.VersionCompare(latest.Version(), src.link.Constraint().LowerBound().Version()) < 0 {
+		return nil, new(skipBehindConstraint), nil
+	}
+	recommended, err := l.selector.FindRecommendedRequireVersion(latest)
+	if err != nil {
+		return nil, nil, err
+	}
+	to, ok := src.form.rewrite(latest, numbers, recommended)
+	if !ok {
+		return nil, new(skipNoRelease), nil
+	}
+	raised, err := raisesLowerBound(src.link.Constraint(), to)
+	if err != nil || !raised {
+		return nil, nil, err
+	}
+
+	return &raise{
+		requirementRef: src.ref,
+		to:             to,
+		version:        latest.PrettyVersion(),
+		level:          levelBetween(src.lowerBound, numbers),
+	}, nil, nil
+}
+
+// heldBackBelow is the raise of r, which does not resolve, to the release
+// before the oldest its constraint allows: nil when there is none that
+// raises the requirement.
+func (l *raiseLookup) heldBackBelow(r raise) (*raise, error) {
+	below, err := constraintLowerBound(r.to)
+	if err != nil {
+		return nil, err
+	}
+	held, skip, err := l.raiseBelow(l.sources[r.requirementRef], below)
+	if err != nil || skip != nil {
+		return nil, err
+	}
+
+	return held, nil
 }
 
 // updatePolicyBlocks is whether the update policy blocks a version of one
@@ -555,10 +620,11 @@ func unaliased(p pkg.PackageInterface) pkg.PackageInterface {
 }
 
 // partition moves the raises of plan that keep the set from resolving to
-// its blocked ones. While the set does not resolve, the raises the
+// held back or kept ones. While the set does not resolve, the raises the
 // solver's report involves are set aside; once the rest resolves, each
-// raise set aside is tried again on top of it, in order, and blocked when
-// it does not resolve there.
+// raise set aside is tried again on top of it, in order, with the raises
+// set aside it involves, and one that still does not resolve is held back
+// or kept (holdBack).
 func (c *RaiseCommand) partition(in console.Input, comp *composer.Composer, plan *raisePlan, locked bool) error {
 	cio := c.IO()
 	kept := plan.raises
@@ -603,7 +669,7 @@ func (c *RaiseCommand) partition(in console.Input, comp *composer.Composer, plan
 
 	retrying := startPhase(cio, "Retrying "+countOf(len(setAside), "raised requirement")+" set aside", len(setAside))
 	defer retrying.stop()
-	blockedBy := map[string]*resolver.ProblemReport{}
+	unresolvedBy := map[string]*resolver.ProblemReport{}
 	accepted, tried := map[string]bool{}, map[string]bool{}
 	for _, r := range setAside {
 		if accepted[r.name] {
@@ -616,7 +682,7 @@ func (c *RaiseCommand) partition(in console.Input, comp *composer.Composer, plan
 			return err
 		}
 		if problems != nil {
-			blockedBy[r.name] = problems
+			unresolvedBy[r.name] = problems
 
 			continue
 		}
@@ -626,27 +692,95 @@ func (c *RaiseCommand) partition(in console.Input, comp *composer.Composer, plan
 				retrying.advance()
 			}
 			accepted[g.name] = true
-			delete(blockedBy, g.name)
+			delete(unresolvedBy, g.name)
 		}
 		kept = append(kept, group...)
 	}
+	var notResolving []unresolved
 	for _, r := range setAside {
-		if problems, ok := blockedBy[r.name]; ok {
-			plan.blocked = append(plan.blocked, blocked{r, problems})
+		if problems, ok := unresolvedBy[r.name]; ok {
+			notResolving = append(notResolving, unresolved{r, problems})
 		}
 	}
 	status := ui.CheckOK
-	if len(plan.blocked) > 0 {
+	if len(notResolving) > 0 {
 		status = ui.CheckWarning
 	}
-	retrying.end(status, "Retried "+countOf(len(setAside), "raised requirement")+": "+strconv.Itoa(len(setAside)-len(plan.blocked))+" resolved, "+strconv.Itoa(len(plan.blocked))+" blocked")
-	plan.raises = slices.DeleteFunc(plan.raises, func(r raise) bool {
-		_, isBlocked := blockedBy[r.name]
+	retrying.end(status, "Retried "+countOf(len(setAside), "raised requirement")+": "+strconv.Itoa(len(setAside)-len(notResolving))+" resolved, "+strconv.Itoa(len(notResolving))+" not")
+	if len(notResolving) == 0 {
+		return nil
+	}
 
-		return isBlocked
-	})
+	heldBack, err := c.holdBack(in, comp, plan.targets, kept, notResolving, locked)
+	if err != nil {
+		return err
+	}
+	raises := plan.raises[:0]
+	for _, r := range plan.raises {
+		if held, ok := heldBack[r.name]; ok {
+			raises = append(raises, held)
+		} else if _, unresolvable := unresolvedBy[r.name]; !unresolvable {
+			raises = append(raises, r)
+		}
+	}
+	plan.raises = raises
+	for _, u := range notResolving {
+		if _, ok := heldBack[u.name]; ok {
+			plan.heldBack = append(plan.heldBack, u)
+		} else {
+			plan.kept = append(plan.kept, u)
+		}
+	}
 
 	return nil
+}
+
+// holdBack raises each requirement whose raise to its latest release does
+// not resolve to the latest release that does, on top of kept and of the
+// ones held back before it, and returns those raises by name. The
+// releases are taken one per constraint they rewrite to, newest first, and
+// searched in halves, as a release that resolves is taken to have older
+// ones that do too; the one found is always one that resolved. A
+// requirement none of whose newer releases resolves is kept as it is.
+func (c *RaiseCommand) holdBack(in console.Input, comp *composer.Composer, targets *raiseLookup, kept []raise, notResolving []unresolved, locked bool) (map[string]raise, error) {
+	holding := startPhase(c.IO(), "Looking for the latest releases that resolve of "+countOf(len(notResolving), "requirement"), len(notResolving))
+	defer holding.stop()
+	heldBack := map[string]raise{}
+	for _, u := range notResolving {
+		holding.advance()
+		var older []raise
+		for held, err := targets.heldBackBelow(u.raise); held != nil || err != nil; held, err = targets.heldBackBelow(*held) {
+			if err != nil {
+				return nil, err
+			}
+			older = append(older, *held)
+		}
+		newest := len(older)
+		for low, high := 0, len(older); low < high; {
+			mid := low + (high-low)/2
+			holding.show(older[mid].name+" "+older[mid].to, true)
+			problems, err := c.resolve(in, comp, append(slices.Clone(kept), older[mid]), locked)
+			if err != nil {
+				return nil, err
+			}
+			if problems == nil {
+				newest, high = mid, mid
+			} else {
+				low = mid + 1
+			}
+		}
+		if newest < len(older) {
+			heldBack[u.name] = older[newest]
+			kept = append(kept, older[newest])
+		}
+	}
+	status := ui.CheckOK
+	if len(heldBack) < len(notResolving) {
+		status = ui.CheckWarning
+	}
+	holding.end(status, "Held back "+countOf(len(heldBack), "raise")+" to the latest releases that resolve, kept "+strconv.Itoa(len(notResolving)-len(heldBack))+" requirements as they are")
+
+	return heldBack, nil
 }
 
 // retryGroup tries r, set aside, on top of kept. While it does not
@@ -933,22 +1067,19 @@ type reportMode int
 const (
 	reportDryRun reportMode = iota
 	reportApply
-	reportBlocked
 )
 
 func (m reportMode) heading() string {
 	switch m {
 	case reportApply:
 		return " will be updated with:"
-	case reportBlocked:
-		return " has not been changed; with --skip-blocked it would be updated with:"
 	default:
 		return " would be updated with:"
 	}
 }
 
 // report writes plan: as JSON to stdout, or as a table of the raises to
-// stdout and the skipped and blocked requirements to stderr.
+// stdout and the skipped, held back and kept requirements to stderr.
 func (c *RaiseCommand) report(out console.Output, format, composerJSONPath string, plan raisePlan, mode reportMode) error {
 	cio := c.IO()
 	if format == "json" {
@@ -964,9 +1095,14 @@ func (c *RaiseCommand) report(out console.Output, format, composerJSONPath strin
 	for _, s := range plan.skipped {
 		cio.WriteError(marked(cio, ui.CheckWarning, ui.RoleNotice.Wrap("Skipped"))+" "+s.label()+": "+s.constraint+" "+s.reason.describe()+".", true, io.Normal)
 	}
-	for _, b := range plan.blocked {
-		cio.WriteError(marked(cio, ui.CheckFailed, ui.RoleDanger.Wrap("Blocked"))+" "+b.label()+": "+b.constraint+" => "+b.level.role().Wrap(b.to)+" does not resolve.", true, io.Normal)
-		composer.WriteProblemReport(cio, b.problems)
+	for _, u := range plan.heldBack {
+		held := plan.raises[slices.IndexFunc(plan.raises, func(r raise) bool { return r.requirementRef == u.requirementRef })]
+		cio.WriteError(marked(cio, ui.CheckWarning, ui.RoleNotice.Wrap("Held back"))+" "+u.label()+": "+u.constraint+" => "+u.level.role().Wrap(u.to)+" does not resolve, raising to "+held.level.role().Wrap(held.to)+", the latest release that does.", true, io.Normal)
+		composer.WriteProblemReport(cio, u.problems)
+	}
+	for _, u := range plan.kept {
+		cio.WriteError(marked(cio, ui.CheckWarning, ui.RoleNotice.Wrap("Kept"))+" "+u.label()+" at "+u.constraint+": "+u.level.role().Wrap(u.to)+" does not resolve, nor does any smaller raise.", true, io.Normal)
+		composer.WriteProblemReport(cio, u.problems)
 	}
 	if len(plan.raises) == 0 {
 		cio.Write(ui.RoleSuccess.Wrap("No requirements to raise in "+composerJSONPath+"."), true, io.Normal)
@@ -1016,14 +1152,21 @@ func (p raisePlan) toArray() *php.Array {
 	for i, s := range p.skipped {
 		skips[i] = php.ArrayOf("name", s.name, "section", s.section, "constraint", s.constraint, "reason", s.reason.code())
 	}
-	blocks := make([]any, len(p.blocked))
-	for i, b := range p.blocked {
-		a := b.toArray()
-		a.Set("problems", strings.TrimSpace(b.problems.String()))
-		blocks[i] = a
+
+	return php.ArrayOf("raises", php.ListOf(raises...), "skipped", php.ListOf(skips...), "held-back", unresolvedList(p.heldBack), "kept", unresolvedList(p.kept))
+}
+
+// unresolvedList is the raises that do not resolve, each with its
+// problems.
+func unresolvedList(raises []unresolved) *php.Array {
+	list := make([]any, len(raises))
+	for i, u := range raises {
+		a := u.toArray()
+		a.Set("problems", strings.TrimSpace(u.problems.String()))
+		list[i] = a
 	}
 
-	return php.ArrayOf("raises", php.ListOf(raises...), "skipped", php.ListOf(skips...), "blocked", php.ListOf(blocks...))
+	return php.ListOf(list...)
 }
 
 func (r raise) toArray() *php.Array {

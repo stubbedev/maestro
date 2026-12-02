@@ -447,18 +447,23 @@ These change frozen behaviour on purpose; nothing else may.
       does not resolve, the other raises set aside that the problems
       involve join it, so that raises which only resolve together (a
       library's new major and the packages that need it) are raised
-      together; it is blocked, reported with the solver's explanation of
-      the last group tried, when no other raise set aside is involved.
-      When the problems involve no raise, the requirements do not
-      resolve as they are, and raise fails with the problems. Nothing is
-      written when raises are blocked; `--skip-blocked` installs the
-      others instead. Otherwise composer.json is rewritten through the
-      JSON manipulator (keeping its formatting, as `bump` does) and the
+      together. A requirement whose raise still does not resolve is held
+      back: raised instead to the latest release that resolves on top of
+      the others, its newer releases taken one per constraint they
+      rewrite to and searched in halves (a release that resolves is
+      taken to have older ones that do too; the one found always
+      resolved), or kept as it is when none of them resolves. Both are
+      reported with the solver's explanation of why the latest release
+      does not resolve. When the problems involve no raise, the
+      requirements do not resolve as they are, and raise fails with the
+      problems. Otherwise composer.json is rewritten through the JSON
+      manipulator (keeping its formatting, as `bump` does) and the
       update runs; if it fails or is interrupted, composer.json and
       composer.lock are restored (a lock file that did not exist is
       removed).
     - Its progress goes to stderr: each phase (looking up the latest
-      releases, resolving, retrying the raises set aside) is, on a
+      releases, resolving, retrying the raises set aside, looking for
+      the latest releases that resolve of those that do not) is, on a
       styled terminal outside CI, a live line redrawn every 100ms: a
       spinner, the phase's title, a bar of the steps done when they are
       counted, the time elapsed and the step in hand, so a wait nothing
@@ -470,14 +475,16 @@ These change frozen behaviour on purpose; nothing else may.
     - `--dry-run` only reports. The report is a table (package, section,
       old and new constraint, the level the lower bound jumps: `patch`,
       `minor` or `major`, coloured as `ncu` does: green, cyan, red) and a
-      tally of the raises per level on stdout, with the skipped and
-      blocked requirements on stderr, or with `--format=json` one object on
-      stdout: `raises` (`name`, `section`, `from`, `to`, `version`,
-      `level`), `skipped` (`name`, `section`, `constraint`, `reason`:
-      `not-installed`, `unsupported-constraint`, `no-release` or
-      `behind-constraint`) and `blocked` (a raise's keys and `problems`).
-      A dry run does not resolve, so its `blocked` is always empty. The
-      exit code is 1 when raises are blocked and none were installed.
+      tally of the raises per level on stdout, with the skipped, held
+      back and kept requirements on stderr, or with `--format=json` one
+      object on stdout: `raises` (`name`, `section`, `from`, `to`,
+      `version`, `level`), `skipped` (`name`, `section`, `constraint`,
+      `reason`: `not-installed`, `unsupported-constraint`, `no-release`
+      or `behind-constraint`), and `held-back` and `kept` (the keys of the
+      raise to the latest release, which does not resolve, and
+      `problems`; a held back requirement's raise is in `raises`). A dry
+      run does not resolve, so its `held-back` and `kept` are always
+      empty.
 
 ### maestro's own caches
 
