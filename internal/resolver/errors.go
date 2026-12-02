@@ -4,6 +4,8 @@
 package resolver
 
 import (
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -83,9 +85,15 @@ func (e *SolverProblemsError) PrettyString(repositorySet *repository.RepositoryS
 }
 
 type ProblemReport struct {
-	problems []problemDetail
-	hints    []string
+	problems         []problemDetail
+	hints            []string
+	requiredPackages []string
 }
+
+// RequiredPackages are the names the problems' rules require, sorted: the
+// root requirements, the locked packages kept as they are and the targets
+// of package requirements.
+func (r *ProblemReport) RequiredPackages() []string { return r.requiredPackages }
 
 func (r *ProblemReport) problemsText() string {
 	var text strings.Builder
@@ -122,6 +130,7 @@ func (e *SolverProblemsError) Report(repositorySet *repository.RepositorySet, re
 	ctx := &PrettyContext{RepositorySet: repositorySet, Request: request, Pool: pool, IsVerbose: isVerbose, InstalledMap: installedMap, LearnedPool: e.learnedPool, Env: env}
 
 	missingExtensions := &repository.NameMap[bool]{}
+	required := map[string]bool{}
 	isCausedByLock := false
 	report := &ProblemReport{}
 	seen := make(map[string]bool, len(e.problems))
@@ -136,8 +145,13 @@ func (e *SolverProblemsError) Report(repositorySet *repository.RepositorySet, re
 		}
 		for _, section := range problem.Reasons() {
 			for _, rule := range section {
-				if required, ok := rule.RequiredPackage(); ok && strings.HasPrefix(required, "ext-") {
-					missingExtensions.Set(required, true)
+				name, ok := rule.RequiredPackage()
+				if !ok {
+					continue
+				}
+				required[name] = true
+				if strings.HasPrefix(name, "ext-") {
+					missingExtensions.Set(name, true)
 				}
 			}
 		}
@@ -148,6 +162,7 @@ func (e *SolverProblemsError) Report(repositorySet *repository.RepositorySet, re
 		}
 	}
 
+	report.requiredPackages = slices.Sorted(maps.Keys(required))
 	result := report.problemsText()
 
 	var hints []string

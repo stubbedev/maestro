@@ -84,6 +84,8 @@ type latestFinder struct {
 	platformRepo      *repository.PlatformRepository
 	platformReqFilter version.PlatformRequirementFilter
 	cooldown          *policy.CooldownPolicyConfig
+	// exclude leaves out candidate versions (FindBestCandidateOptions.Exclude).
+	exclude func(p pkg.PackageInterface) bool
 }
 
 // find ports ShowCommand::findLatestPackage.
@@ -177,6 +179,7 @@ func (f latestFinder) find(p pkg.PackageInterface, majorOnly, minorOnly, patchOn
 		PlatformRequirementFilter: f.platformReqFilter,
 		IO:                        f.io,
 		ShowWarnings:              showWarnings,
+		Exclude:                   f.exclude,
 	})
 	if err != nil {
 		return latestFound{}, err

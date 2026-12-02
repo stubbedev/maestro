@@ -405,46 +405,73 @@ These change frozen behaviour on purpose; nothing else may.
     `ncu -u` does for npm. Composer has no equivalent: `update` with
     `bump` only raises lower bounds within the existing ranges.
     `upgrade`, the obvious name, is already `update`'s alias, so the
-    command is `raise`. It is unlisted (`console.Command.SetUnlisted`):
-    hidden from `list` and `help` as Symfony hides commands, and also left
-    out of `list --format=json` and `--format=xml`, which describe hidden
-    commands too, so every description of Composer's commands stays
-    Composer's. Abbreviations never select it and "Did you mean" never
-    suggests it; it runs only by its full name. It adds no composer.json
-    `config` key, and every other command behaves exactly as before.
+    command is `raise`. It is listed among Composer's commands, so `list`
+    (every format) and `help` describe it too; everything else they show
+    is Composer's (TestHelp_List and TestHelp_ListJSON compare it with
+    Composer's output, raise left out, as the end-to-end tests do in
+    every format, and `help raise` has its own golden). It adds no
+    composer.json `config` key, and every other command behaves exactly
+    as before.
     - Each requirement of `require` and `require-dev` (`-D`/`-R`, package
       names or patterns as `bump` takes them) is raised from its locked
       version (the installed one without a lock file; a lock file must be
       up to date) to the version `show --latest` would report
       (`internal/command/latest.go`: `minimum-stability`, `prefer-stable`,
       `@stability` flags, the platform and `--ignore-platform-req(s)`,
-      the blocking cooldown policy). `--target=minor` and `--target=patch`
+      the blocking cooldown policy), skipping the versions the update
+      policy would not load (security advisories and filter lists, as
+      `update` blocks them), so a raise never targets a version the
+      update then refuses. `--target=minor` and `--target=patch`
       look as `show --latest --minor-only` and `--patch-only` do.
       Platform requirements are never touched.
     - A constraint keeps its operator: a caret constraint becomes the one
       `require` recommends for the release
-      (`VersionSelector::findRecommendedRequireVersion`, `^1.2` to `^3.1`),
+      (`VersionSelector::findRecommendedRequireVersion`, `^1.2` to `^3.1`)
+      with at least as many version parts as it had (`^2.5.108` to
+      `^2.5.139`),
       a tilde constraint keeps its number of version parts (`~1.2` to
       `~3.1`, `~1.2.3` to `~3.1.4`) and an exact version becomes the
       release's (`1.2.3` to `3.1.4`); a stability flag is kept. Any other
       constraint (`||`, ranges, wildcards, `*`, branches, aliases) is
       reported and left as it is, as is a requirement nothing locks or
-      installs.
+      installs. A requirement whose lower bound the new constraint would
+      not raise (`^0.21` at 0.21.0, `^4` at 4.0.0) is not raised.
     - The raises are resolved first, without changing anything, as
-      `require --with-all-dependencies` would update them. When they do
-      not resolve together, nothing is written, and each raise that
-      blocks is reported with the solver's explanation: those that do
-      not resolve on their own, then, in order, those that do not resolve
-      with the ones kept before them. `--skip-blocked` installs the
+      `require --with-all-dependencies` would update them; every trial
+      resolution overrides the root requirements in memory on the one
+      Composer instance, so the repositories load once. When they do not
+      resolve together, the raises the solver's problems involve (the
+      root requirements, locked packages and required packages its rules
+      name) are set aside until the rest resolves; then each raise set
+      aside is tried again, in order, on top of what resolves. While it
+      does not resolve, the other raises set aside that the problems
+      involve join it, so that raises which only resolve together (a
+      library's new major and the packages that need it) are raised
+      together; it is blocked, reported with the solver's explanation of
+      the last group tried, when no other raise set aside is involved.
+      When the problems involve no raise, the requirements do not
+      resolve as they are, and raise fails with the problems. Nothing is
+      written when raises are blocked; `--skip-blocked` installs the
       others instead. Otherwise composer.json is rewritten through the
       JSON manipulator (keeping its formatting, as `bump` does) and the
       update runs; if it fails or is interrupted, composer.json and
       composer.lock are restored (a lock file that did not exist is
       removed).
+    - Its progress goes to stderr: each phase (looking up the latest
+      releases, resolving, retrying the raises set aside) is, on a
+      styled terminal outside CI, a live line redrawn every 100ms: a
+      spinner, the phase's title, a bar of the steps done when they are
+      counted, the time elapsed and the step in hand, so a wait nothing
+      can shorten still shows it is going. What maestro writes meanwhile
+      is written above the line (`console.LiveLine`). The line is
+      replaced by the phase's outcome; elsewhere each phase is a line with
+      its title and one per step worth logging. The install itself is
+      `update`'s, with its output.
     - `--dry-run` only reports. The report is a table (package, section,
       old and new constraint, the level the lower bound jumps: `patch`,
-      `minor` or `major`) on stdout, with the skipped and blocked
-      requirements on stderr, or with `--format=json` one object on
+      `minor` or `major`, coloured as `ncu` does: green, cyan, red) and a
+      tally of the raises per level on stdout, with the skipped and
+      blocked requirements on stderr, or with `--format=json` one object on
       stdout: `raises` (`name`, `section`, `from`, `to`, `version`,
       `level`), `skipped` (`name`, `section`, `constraint`, `reason`:
       `not-installed`, `unsupported-constraint`, `no-release` or

@@ -193,10 +193,10 @@ func TestRaiseCommand_TextDryRun(t *testing.T) {
 	if s.Code != 0 {
 		t.Errorf("exit %d", s.Code)
 	}
-	if want := "./composer.json would be updated with:\na/a require ^1.2 => ^2.1 major\n"; commandtest.TrimLines(s.Stdout)+"\n" != want {
+	if want := "./composer.json would be updated with:\na/a require ^1.2 => ^2.1 major\nRaises: 1 major raise, 0 minor raises, 0 patch raises\n"; commandtest.TrimLines(s.Stdout)+"\n" != want {
 		t.Errorf("stdout:\n%q\nwant:\n%q", s.Stdout, want)
 	}
-	if want := "<warning>Skipped u/u (require): 1.0.* is not a caret, tilde or exact version constraint.</warning>\n"; s.Stderr != want {
+	if want := "Looking up the latest releases of 1 package\nSkipped u/u (require): 1.0.* is not a caret, tilde or exact version constraint.\n"; s.Stderr != want {
 		t.Errorf("stderr:\n%q\nwant:\n%q", s.Stderr, want)
 	}
 }
@@ -352,6 +352,51 @@ func TestRaiseCommand_SkipBlocked(t *testing.T) {
 	if !strings.Contains(s.Stderr, "Blocked b/b (require): ~1.0 => ~2.0 does not resolve.") {
 		t.Errorf("stderr does not name the blocked raise:\n%s", s.Stderr)
 	}
+	progress := "Looking up the latest releases of 3 packages\n" +
+		"Resolving 3 raised requirements\n" +
+		"  - Setting aside 2 raised requirements involved in conflicts, resolving the other 1\n" +
+		"Retrying 2 raised requirements set aside\n" +
+		"  - a/a ^2.1\n" +
+		"  - b/b ~2.0\n"
+	if !strings.HasPrefix(s.Stderr, progress) {
+		t.Errorf("stderr does not report the progress:\n%s\nwant prefix:\n%s", s.Stderr, progress)
+	}
+}
+
+// Raises that only resolve together, a library's new major and a package
+// whose new major needs it, are raised together; a raise that conflicts
+// with them stays blocked.
+func TestRaiseCommand_RaisesWhatOnlyResolvesTogether(t *testing.T) {
+	commandtest.InitTempComposer(t, `{`+raiseRepository(map[string][]string{
+		"a/a": {"1.0.0", "2.0.0"},
+		"b/b": {"1.0.0", "2.0.0"},
+		"c/c": {"1.0.0", "2.0.0"},
+	}, map[string]string{
+		"b/b@1.0.0": `{"a/a": "^1"}`,
+		"b/b@2.0.0": `{"a/a": "^2"}`,
+		"c/c@2.0.0": `{"a/a": "^1"}`,
+	})+`, "require": {"a/a": "^1.0", "b/b": "^1.0", "c/c": "^1.0"}}`, nil, nil, true)
+	if s := commandtest.GetApplicationTester(t).RunStreams("command", "update", "--no-audit", true); s.Err != nil || s.Code != 0 {
+		t.Fatalf("update: %d %v\n%s", s.Code, s.Err, s.Stderr)
+	}
+
+	s := runRaise(t, "--skip-blocked", true)
+
+	if s.Code != 0 {
+		t.Fatalf("exit %d\n%s", s.Code, s.Stderr)
+	}
+	composerJSON := readFile(t, "composer.json")
+	for _, want := range []string{`"a/a": "^2.0"`, `"b/b": "^2.0"`, `"c/c": "^1.0"`} {
+		if !strings.Contains(composerJSON, want) {
+			t.Errorf("composer.json lacks %s:\n%s", want, composerJSON)
+		}
+	}
+	assertLockFresh(t)
+	for _, want := range []string{"  - a/a ^2.0 together with b/b\n", "Blocked c/c (require): ^1.0 => ^2.0 does not resolve."} {
+		if !strings.Contains(s.Stderr, want) {
+			t.Errorf("stderr lacks %q:\n%s", want, s.Stderr)
+		}
+	}
 }
 
 func TestRaiseCommand_InstallsTheRaises(t *testing.T) {
@@ -373,16 +418,60 @@ func TestRaiseCommand_InstallsTheRaises(t *testing.T) {
 	}
 }
 
-func TestRaiseCommand_IsNotListed(t *testing.T) {
-	commandtest.InitTempComposer(t, `{}`, nil, nil, true)
-	for _, format := range []string{"txt", "json", "xml", "md"} {
-		s := commandtest.GetApplicationTester(t).RunStreams("command", "list", "--format", format)
-		if s.Err != nil || strings.Contains(s.Stdout, "raise") {
-			t.Errorf("list --format=%s: %v\n%s", format, s.Err, s.Stdout)
-		}
+func TestRaiseCommand_TargetsWhatThePolicyAllows(t *testing.T) {
+	commandtest.InitTempComposer(t, `{
+		"repositories": {"packages": {
+			"type": "package",
+			"package": [
+				{"name": "a/a", "version": "1.0.0", "type": "metapackage"},
+				{"name": "a/a", "version": "2.0.0", "type": "metapackage"},
+				{"name": "a/a", "version": "2.1.0", "type": "metapackage"},
+				{"name": "a/a", "version": "3.0.0", "type": "metapackage"}
+			],
+			"security-advisories": {"a/a": [{
+				"advisoryId": "PKSA-test-001",
+				"packageName": "a/a",
+				"remoteId": "CVE-2024-1234",
+				"title": "Test Security Vulnerability",
+				"link": "https://example.com/advisory",
+				"cve": "CVE-2024-1234",
+				"affectedVersions": ">=2.1.0,<3.0.0",
+				"source": "test",
+				"reportedAt": "2024-01-01 00:00:00",
+				"composerRepository": "Package Repository",
+				"severity": "high",
+				"sources": [{"name": "test", "remoteId": "CVE-2024-1234"}]
+			}]},
+			"filter": {"malware": [{"package": "a/a", "constraint": ">=3.0.0", "reason": "malware"}]}
+		}},
+		"require": {"a/a": "^1.0"}
+	}`, nil, nil, true)
+	lockRaise(t, map[string]string{"a/a": "1.0.0"})
+
+	s := runRaise(t, "--dry-run", true, "--format", "json")
+
+	if !strings.Contains(s.Stdout, `"to": "^2.0"`) || !strings.Contains(s.Stdout, `"version": "2.0.0"`) {
+		t.Errorf("raise does not target 2.0.0, the newest release neither an advisory nor a filter list blocks:\n%s", s.Stdout)
 	}
-	s := commandtest.GetApplicationTester(t).RunStreams("command", "list", "--raw", true)
-	if strings.Contains(s.Stdout, "raise") {
-		t.Errorf("list --raw:\n%s", s.Stdout)
+}
+
+func TestRaiseCommand_KeepsTheConstraintsPrecision(t *testing.T) {
+	commandtest.InitTempComposer(t, `{`+raiseRepository(map[string][]string{
+		"a/patch": {"2.5.108", "2.5.120"},
+		"a/same":  {"0.21.0"},
+		"a/major": {"4.0.0"},
+	}, nil)+`, "require": {"a/patch": "^2.5.108", "a/same": "^0.21", "a/major": "^4"}}`, nil, nil, true)
+	lockRaise(t, map[string]string{"a/patch": "2.5.108", "a/same": "0.21.0", "a/major": "4.0.0"})
+
+	s := runRaise(t, "--dry-run", true, "--format", "json")
+
+	if !strings.Contains(s.Stdout, `"from": "^2.5.108",
+            "to": "^2.5.120"`) {
+		t.Errorf("^2.5.108 is not raised to ^2.5.120:\n%s", s.Stdout)
+	}
+	for _, unchanged := range []string{"a/same", "a/major"} {
+		if strings.Contains(s.Stdout, unchanged) {
+			t.Errorf("%s is raised to the same lower bound:\n%s", unchanged, s.Stdout)
+		}
 	}
 }

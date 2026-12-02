@@ -55,6 +55,9 @@
 //     version, maestro's logo and version; docs/PORTING.md deviation 8),
 //     at the start of the output only: the command list and options after
 //     it are compared.
+//   - maestro's own commands (raise) where list and help describe them,
+//     in every format (withoutOwnCommands; docs/PORTING.md deviation 10):
+//     everything else they show is compared with Composer's.
 //   - The random APCu prefix in vendor/composer/autoload_real.php
 //     (dump-autoload --apcu without --apcu-prefix: bin2hex(random_bytes(10))).
 //   - Scenario-specific ones, each documented at its step (normalize):
@@ -849,8 +852,33 @@ func normalizeOutput(s string) string {
 	})
 
 	s = testutil.NormalizeBanner(s)
+	s = withoutOwnCommands(s)
 
 	return maestroVersion.ReplaceAllString(s, "")
+}
+
+// ownCommandDescriptions match maestro's own commands (raise) where list
+// and help describe them, in every format: a command line of the text
+// formats, a command and its namespace entry in JSON and XML, a table of
+// contents line and a section in Markdown.
+var ownCommandDescriptions = []*regexp.Regexp{
+	regexp.MustCompile(`\{"name":"raise","description":"[^"]*","usage":\[[^\]]*\],"hidden":(?:true|false)\},?`),
+	regexp.MustCompile(`"raise",`),
+	regexp.MustCompile(`(?s)\n *<command id="raise" .*?\n    </command>`),
+	regexp.MustCompile(`\n *<command>raise</command>`),
+	regexp.MustCompile(`\n\* \[` + "`raise`" + `\]\(#raise\)`),
+	regexp.MustCompile("(?s)`raise`\n-+\n.*?\n(`[^`\n]+`\n-+\n)"),
+	regexp.MustCompile(`(?m)^ *raise +\S.*\n`),
+}
+
+// withoutOwnCommands leaves out the descriptions of maestro's own
+// commands.
+func withoutOwnCommands(s string) string {
+	for _, re := range ownCommandDescriptions {
+		s = re.ReplaceAllString(s, "${1}")
+	}
+
+	return s
 }
 
 // textDiff is a unified diff of two texts ("" when equal).

@@ -1766,6 +1766,34 @@ func (i *Installer) getAuditConfig() advisory.AuditConfig {
 	return *i.auditConfig
 }
 
+// UpdatePolicyAllows is the packages of packages an update may install by
+// the policy: those its security advisory and filter list pool filters
+// keep, as they filter an update's pool without a lock file.
+func (i *Installer) UpdatePolicyAllows(packages []pkg.PackageInterface) ([]pkg.PackageInterface, error) {
+	pool := resolver.NewPool(packages, nil, nil)
+	request := resolver.NewRequest(nil)
+	security, err := i.createSecurityAuditPoolFilter()
+	if err != nil {
+		return nil, err
+	}
+	if security != nil {
+		if pool, err = security.Filter(pool, i.repositoryManager.Repositories(), request); err != nil {
+			return nil, err
+		}
+	}
+	filterList, err := i.createFilterListPoolFilter(policyBlockScopeUpdate)
+	if err != nil {
+		return nil, err
+	}
+	if filterList != nil {
+		if pool, err = filterList.Filter(pool, request); err != nil {
+			return nil, err
+		}
+	}
+
+	return pool.Packages(), nil
+}
+
 func (i *Installer) createSecurityAuditPoolFilter() (*resolver.SecurityAdvisoryPoolFilter, error) {
 	policyConfig, err := i.getPolicyConfig()
 	if err != nil {

@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/maestro/internal/repository"
 	"github.com/stubbedev/maestro/internal/resolver"
 	"github.com/stubbedev/maestro/internal/semver"
+	"github.com/stubbedev/maestro/internal/ui"
 	"github.com/stubbedev/maestro/internal/util"
 )
 
@@ -62,6 +63,12 @@ const (
 
 func (l raiseLevel) String() string {
 	return [...]string{"patch", "minor", "major"}[l]
+}
+
+// role is how the level stands out, as ncu colours it: a major raise
+// needs attention, a patch is safe.
+func (l raiseLevel) role() ui.Role {
+	return [...]ui.Role{ui.RoleSuccess, ui.RoleAccent, ui.RoleHighlight}[l]
 }
 
 // skipReason is why a requirement is left as it is.
@@ -157,6 +164,9 @@ func parseRaisableConstraint(constraint string) (raisableConstraint, bool) {
 // rewrite is the constraint of the same form that requires target, whose
 // normalized version's numeric parts are numbers; recommended is
 // VersionSelector::findRecommendedRequireVersion's constraint for target.
+// A caret constraint has the recommended constraint's version parts, or
+// the constraint's own when it has more, so that ^2.5.108 becomes
+// ^2.5.120 and never the looser ^2.5.
 func (c raisableConstraint) rewrite(target pkg.PackageInterface, numbers []string, recommended string) (string, bool) {
 	body, stability, _ := strings.Cut(recommended, "@")
 	flag := c.flag
@@ -168,13 +178,25 @@ func (c raisableConstraint) rewrite(target pkg.PackageInterface, numbers []strin
 		if !strings.HasPrefix(body, "^") {
 			return "", false
 		}
+		parts := max(strings.Count(body, ".")+1, c.parts)
 
-		return body + flag, true
+		return "^" + strings.Join(numbers[:parts], ".") + flag, true
 	case operatorTilde:
 		return "~" + strings.Join(numbers[:c.parts], ".") + flag, true
 	default:
 		return target.PrettyVersion() + c.flag, true
 	}
+}
+
+// raisesLowerBound is whether the constraint to requires a higher version
+// than from does: ^0.21.0 does not raise ^0.21, nor ^4.0 ^4.
+func raisesLowerBound(from semver.ConstraintInterface, to string) (bool, error) {
+	parsed, err := pkg.NewVersionParser().ParseConstraints(to)
+	if err != nil {
+		return false, err
+	}
+
+	return semver.VersionCompare(parsed.LowerBound().Version(), from.LowerBound().Version()) > 0, nil
 }
 
 // versionNumbers are the four numeric parts of a normalized version, as in
@@ -212,7 +234,7 @@ type RaiseCommand struct{ *BaseCommand }
 // PHPClass implements php.Classer.
 func (*RaiseCommand) PHPClass() string { return `Maestro\Command\RaiseCommand` }
 
-// NewRaiseCommand builds the raise command, hidden from list and help.
+// NewRaiseCommand builds the raise command.
 func NewRaiseCommand() *RaiseCommand {
 	c := &RaiseCommand{BaseCommand: NewBaseCommand("")}
 	c.SetImpl(c)
@@ -243,7 +265,6 @@ others instead.
 
 This command is maestro's own; Composer has no equivalent.
 `)
-	c.SetUnlisted()
 
 	return c
 }
@@ -291,7 +312,7 @@ func (c *RaiseCommand) Execute(in console.Input, out console.Output) (int, error
 	if err != nil {
 		return 0, err
 	}
-	if err := c.partition(in, &plan, locked); err != nil {
+	if err := c.partition(in, comp, &plan, locked); err != nil {
 		return 0, err
 	}
 	if len(plan.blocked) > 0 && (!console.BoolOption(in, "skip-blocked") || len(plan.raises) == 0) {
@@ -414,12 +435,21 @@ func (c *RaiseCommand) plan(in console.Input, comp *composer.Composer, target ra
 	for i, cand := range candidates {
 		names[i] = cand.ref.name
 	}
+	lookup := startPhase(c.IO(), "Looking up the latest releases of "+countOf(len(names), "package"), len(names))
+	defer lookup.stop()
+	lookup.show("fetching package metadata", false)
 	if err := preloadLatest(comp, set, names); err != nil {
+		return raisePlan{}, err
+	}
+	lookup.show("checking the update policy (security advisories, filter lists)", false)
+	if finder.exclude, err = c.updatePolicyBlocks(in, comp, set, names); err != nil {
 		return raisePlan{}, err
 	}
 
 	selector := version.NewVersionSelector(set, nil)
 	for _, cand := range candidates {
+		lookup.show(cand.ref.name, false)
+		lookup.advance()
 		found, err := finder.find(cand.locked, false, target == raiseMinor, target == raisePatch)
 		if err != nil {
 			return raisePlan{}, err
@@ -450,7 +480,11 @@ func (c *RaiseCommand) plan(in console.Input, comp *composer.Composer, target ra
 
 			continue
 		}
-		if to == cand.ref.constraint {
+		raised, err := raisesLowerBound(cand.link.Constraint(), to)
+		if err != nil {
+			return raisePlan{}, err
+		}
+		if !raised {
 			continue
 		}
 		plan.raises = append(plan.raises, raise{
@@ -461,7 +495,52 @@ func (c *RaiseCommand) plan(in console.Input, comp *composer.Composer, target ra
 		})
 	}
 
+	lookup.end(ui.CheckOK, "Looked up the latest releases of "+countOf(len(names), "package"))
+
 	return plan, nil
+}
+
+// updatePolicyBlocks is whether the update policy blocks a version of one
+// of the named packages (security advisories, abandoned packages, filter
+// lists), as raise's update would leave it out: the latest release raise
+// targets is one the update can install.
+func (c *RaiseCommand) updatePolicyBlocks(in console.Input, comp *composer.Composer, set *repository.RepositorySet, names []string) (func(pkg.PackageInterface) bool, error) {
+	var versions []pkg.PackageInterface
+	for _, name := range names {
+		found, err := set.FindPackages(name, nil, 0)
+		if err != nil {
+			return nil, err
+		}
+		versions = append(versions, found...)
+	}
+	install, err := c.installer(in, comp, c.IO(), nil, false)
+	if err != nil {
+		return nil, err
+	}
+	allowed, err := install.UpdatePolicyAllows(versions)
+	if err != nil {
+		return nil, err
+	}
+	kept := make(map[pkg.PackageInterface]bool, len(allowed))
+	for _, p := range allowed {
+		kept[p] = true
+	}
+	blocked := map[string]bool{}
+	for _, p := range versions {
+		if !kept[p] {
+			blocked[policyKey(p)] = true
+		}
+	}
+
+	return func(p pkg.PackageInterface) bool { return blocked[policyKey(p)] }, nil
+}
+
+// policyKey identifies a version across lookups, which may return other
+// instances of it.
+func policyKey(p pkg.PackageInterface) string {
+	_, alias := p.(pkg.Alias)
+
+	return p.Name() + " " + p.Version() + " " + strconv.FormatBool(alias)
 }
 
 // unaliased is p, or the package p aliases.
@@ -476,52 +555,136 @@ func unaliased(p pkg.PackageInterface) pkg.PackageInterface {
 }
 
 // partition moves the raises of plan that keep the set from resolving to
-// its blocked ones: first those that do not resolve on their own, then,
-// in order, those that do not resolve with the raises kept before them.
-func (c *RaiseCommand) partition(in console.Input, plan *raisePlan, locked bool) error {
-	problems, err := c.resolve(in, plan.raises, locked)
-	if err != nil || problems == nil {
-		return err
-	}
-
-	var alone []raise
-	for _, r := range plan.raises {
-		problems, err := c.resolve(in, []raise{r}, locked)
+// its blocked ones. While the set does not resolve, the raises the
+// solver's report involves are set aside; once the rest resolves, each
+// raise set aside is tried again on top of it, in order, and blocked when
+// it does not resolve there.
+func (c *RaiseCommand) partition(in console.Input, comp *composer.Composer, plan *raisePlan, locked bool) error {
+	cio := c.IO()
+	kept := plan.raises
+	var setAside []raise
+	resolving := startPhase(cio, "Resolving "+countOf(len(kept), "raised requirement"), 0)
+	defer resolving.stop()
+	for {
+		problems, err := c.resolve(in, comp, kept, locked)
 		if err != nil {
 			return err
 		}
-		if problems != nil {
-			plan.blocked = append(plan.blocked, blocked{r, problems})
-
-			continue
+		if problems == nil {
+			break
 		}
-		alone = append(alone, r)
-	}
+		involved := problems.RequiredPackages()
+		rest := slices.DeleteFunc(slices.Clone(kept), func(r raise) bool {
+			_, found := slices.BinarySearch(involved, r.name)
 
-	problems, err = c.resolve(in, alone, locked)
-	if err != nil {
-		return err
+			return found
+		})
+		if len(rest) == len(kept) {
+			resolving.end(ui.CheckFailed, "Your requirements do not resolve")
+			composer.WriteProblemReport(cio, problems)
+
+			return NewError(ClassRuntime, "Your requirements do not resolve for a reason none of the "+countOf(len(kept), "raised requirement")+" is involved in, see the problems above.")
+		}
+		for _, r := range kept {
+			if !slices.ContainsFunc(rest, func(k raise) bool { return k.name == r.name }) {
+				setAside = append(setAside, r)
+			}
+		}
+		resolving.show("Setting aside "+countOf(len(kept)-len(rest), "raised requirement")+" involved in conflicts, resolving the other "+strconv.Itoa(len(rest)), true)
+		kept = rest
+		resolving.advance()
 	}
-	if problems == nil {
-		plan.raises = alone
+	if len(setAside) == 0 {
+		resolving.end(ui.CheckOK, "Resolved "+countOf(len(kept), "raised requirement")+" together")
 
 		return nil
 	}
-	plan.raises = nil
-	for _, r := range alone {
-		problems, err := c.resolve(in, append(slices.Clone(plan.raises), r), locked)
+	resolving.end(ui.CheckWarning, "Resolved "+countOf(len(kept), "raised requirement")+" together, set aside "+strconv.Itoa(len(setAside)))
+
+	retrying := startPhase(cio, "Retrying "+countOf(len(setAside), "raised requirement")+" set aside", len(setAside))
+	defer retrying.stop()
+	blockedBy := map[string]*resolver.ProblemReport{}
+	accepted, tried := map[string]bool{}, map[string]bool{}
+	for _, r := range setAside {
+		if accepted[r.name] {
+			continue
+		}
+		tried[r.name] = true
+		retrying.advance()
+		group, problems, err := c.retryGroup(in, comp, kept, r, setAside, accepted, locked, retrying)
 		if err != nil {
 			return err
 		}
 		if problems != nil {
-			plan.blocked = append(plan.blocked, blocked{r, problems})
+			blockedBy[r.name] = problems
 
 			continue
 		}
-		plan.raises = append(plan.raises, r)
+		for _, g := range group {
+			if !tried[g.name] {
+				tried[g.name] = true
+				retrying.advance()
+			}
+			accepted[g.name] = true
+			delete(blockedBy, g.name)
+		}
+		kept = append(kept, group...)
 	}
+	for _, r := range setAside {
+		if problems, ok := blockedBy[r.name]; ok {
+			plan.blocked = append(plan.blocked, blocked{r, problems})
+		}
+	}
+	status := ui.CheckOK
+	if len(plan.blocked) > 0 {
+		status = ui.CheckWarning
+	}
+	retrying.end(status, "Retried "+countOf(len(setAside), "raised requirement")+": "+strconv.Itoa(len(setAside)-len(plan.blocked))+" resolved, "+strconv.Itoa(len(plan.blocked))+" blocked")
+	plan.raises = slices.DeleteFunc(plan.raises, func(r raise) bool {
+		_, isBlocked := blockedBy[r.name]
+
+		return isBlocked
+	})
 
 	return nil
+}
+
+// retryGroup tries r, set aside, on top of kept. While it does not
+// resolve, the raises set aside and not accepted yet that the solver's
+// problems involve join it, so that raises which only resolve together
+// (a library's new major and the packages that need it) are raised
+// together. It returns the group that resolves, or the problems of the
+// last group tried when no other raise is involved.
+func (c *RaiseCommand) retryGroup(in console.Input, comp *composer.Composer, kept []raise, r raise, setAside []raise, accepted map[string]bool, locked bool, retrying *raisePhase) ([]raise, *resolver.ProblemReport, error) {
+	group := []raise{r}
+	retrying.show(r.name+" "+r.to, true)
+	for {
+		problems, err := c.resolve(in, comp, slices.Concat(kept, group), locked)
+		if err != nil || problems == nil {
+			return group, nil, err
+		}
+		involved := problems.RequiredPackages()
+		var joining []raise
+		for _, s := range setAside {
+			_, found := slices.BinarySearch(involved, s.name)
+			if found && !accepted[s.name] && !slices.ContainsFunc(group, func(g raise) bool { return g.name == s.name }) {
+				joining = append(joining, s)
+			}
+		}
+		if len(joining) == 0 {
+			return nil, problems, nil
+		}
+		group = append(group, joining...)
+		retrying.show(r.name+" "+r.to+" together with "+strings.Join(raiseNames(joining), ", "), true)
+	}
+}
+
+func countOf(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+
+	return strconv.Itoa(n) + " " + noun + "s"
 }
 
 // freshComposer is a new Composer instance read from composer.json, the
@@ -539,16 +702,15 @@ func (c *RaiseCommand) freshComposer() (*composer.Composer, error) {
 	return c.RequireComposer(nil, nil)
 }
 
-// resolve resolves the update of raises without changing anything: nil
-// when they resolve, else the report of why not.
-func (c *RaiseCommand) resolve(in console.Input, raises []raise, locked bool) (*resolver.ProblemReport, error) {
+// resolve resolves the update of raises on comp without changing
+// anything: nil when they resolve, else the report of why not. The raises
+// override comp's root requirements for the resolution only.
+func (c *RaiseCommand) resolve(in console.Input, comp *composer.Composer, raises []raise, locked bool) (*resolver.ProblemReport, error) {
 	if len(raises) == 0 {
 		return nil, nil
 	}
-	comp, err := c.freshComposer()
-	if err != nil {
-		return nil, err
-	}
+	root := comp.Package()
+	defer saveRootRequirements(root).restore(root)
 	for _, section := range []string{"require", "require-dev"} {
 		requirements := php.NewArray()
 		for _, r := range raises {
@@ -559,7 +721,7 @@ func (c *RaiseCommand) resolve(in console.Input, raises []raise, locked bool) (*
 		if requirements.Len() == 0 {
 			continue
 		}
-		if err := overrideRootRequirements(comp.Package(), section, requirements); err != nil {
+		if err := overrideRootRequirements(root, section, requirements); err != nil {
 			return nil, err
 		}
 	}
@@ -581,6 +743,29 @@ func (c *RaiseCommand) resolve(in console.Input, raises []raise, locked bool) (*
 	}
 
 	return nil, NewError(ClassRuntime, "Resolving the raised requirements of "+strings.Join(raiseNames(raises), " ")+" failed with exit code "+strconv.Itoa(status)+".")
+}
+
+// rootRequirements is what overrideRootRequirements changes of a root
+// package.
+type rootRequirements struct {
+	requires, devRequires      pkg.Links
+	references, stabilityFlags *php.Array
+}
+
+func saveRootRequirements(root pkg.RootPackageInterface) rootRequirements {
+	return rootRequirements{
+		requires:       root.Requires(),
+		devRequires:    root.DevRequires(),
+		references:     root.References(),
+		stabilityFlags: root.StabilityFlags(),
+	}
+}
+
+func (s rootRequirements) restore(root pkg.RootPackageInterface) {
+	root.SetRequires(s.requires)
+	root.SetDevRequires(s.devRequires)
+	root.SetReferences(s.references)
+	root.SetStabilityFlags(s.stabilityFlags)
 }
 
 func raiseNames(raises []raise) []string {
@@ -777,24 +962,49 @@ func (c *RaiseCommand) report(out console.Output, format, composerJSONPath strin
 	}
 
 	for _, s := range plan.skipped {
-		cio.WriteError("<warning>Skipped "+s.name+" ("+s.section+"): "+s.constraint+" "+s.reason.describe()+".</warning>", true, io.Normal)
+		cio.WriteError(marked(cio, ui.CheckWarning, ui.RoleNotice.Wrap("Skipped"))+" "+s.label()+": "+s.constraint+" "+s.reason.describe()+".", true, io.Normal)
 	}
 	for _, b := range plan.blocked {
-		cio.WriteError("<error>Blocked "+b.name+" ("+b.section+"): "+b.constraint+" => "+b.to+" does not resolve.</error>", true, io.Normal)
+		cio.WriteError(marked(cio, ui.CheckFailed, ui.RoleDanger.Wrap("Blocked"))+" "+b.label()+": "+b.constraint+" => "+b.level.role().Wrap(b.to)+" does not resolve.", true, io.Normal)
 		composer.WriteProblemReport(cio, b.problems)
 	}
 	if len(plan.raises) == 0 {
-		cio.Write("<info>No requirements to raise in "+composerJSONPath+".</info>", true, io.Normal)
+		cio.Write(ui.RoleSuccess.Wrap("No requirements to raise in "+composerJSONPath+"."), true, io.Normal)
 
 		return nil
 	}
-	cio.Write("<info>"+composerJSONPath+mode.heading()+"</info>", true, io.Normal)
+	cio.Write(ui.RoleSuccess.Wrap(composerJSONPath+mode.heading()), true, io.Normal)
 	rows := make([]any, len(plan.raises))
+	counts := make([]ui.Count, raiseLevelMajor+1)
 	for i, r := range plan.raises {
-		rows[i] = []any{r.name, r.section, r.constraint + " => " + r.to, r.level.String()}
+		role := r.level.role()
+		rows[i] = []any{ui.RolePackage.Wrap(r.name), ui.RoleMuted.Wrap(r.section), r.constraint + " => " + role.Wrap(r.to), role.Wrap(r.level.String())}
+		counts[r.level].N++
+	}
+	if err := c.RenderTable(rows, out); err != nil {
+		return err
+	}
+	for l := range counts {
+		counts[l].Noun = raiseLevel(l).String() + " raise"
+	}
+	slices.Reverse(counts)
+	cio.Write(ui.Tally("Raises", counts...), true, io.Normal)
+
+	return nil
+}
+
+// marked is text after status's glyph on a decorated output, else text.
+func marked(cio io.IO, status ui.CheckStatus, text string) string {
+	if !cio.IsDecorated() {
+		return text
 	}
 
-	return c.RenderTable(rows, out)
+	return status.Mark() + " " + text
+}
+
+// label is the requirement's name and section, as reports show them.
+func (r requirementRef) label() string {
+	return ui.RolePackage.Wrap(r.name) + " " + ui.RoleMuted.Wrap("("+r.section+")")
 }
 
 func (p raisePlan) toArray() *php.Array {

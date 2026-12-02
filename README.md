@@ -184,7 +184,7 @@ maestro's test suite goes well beyond the one it was ported from: close to
 - With `MAESTRO_OSV_ADVISORIES=1` (off by default), advisories also come
   from OSV, which changes `audit`'s findings and exit code and, with
   `policy.advisories.block`, what resolves.
-- `maestro raise` (unlisted, maestro's own) raises composer.json's
+- `maestro raise` (maestro's own) raises composer.json's
   requirements to their latest releases, across major versions, keeping
   each constraint's operator, and installs them in one update; it changes
   nothing when they do not resolve and names the requirements that block.

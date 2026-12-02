@@ -1,0 +1,45 @@
+Description:
+  Raises your composer.json requirements to the latest releases, including new major versions, and installs them
+
+Usage:
+  raise [options] [--] [<packages>...]
+
+Arguments:
+  packages                                       Optional package name(s) to restrict which packages are raised.
+
+Options:
+  -t, --target=TARGET                            How far to raise: "latest" (default), "minor" (stay within the current major version) or "patch" (stay within the current minor version). [default: "latest"]
+  -D, --dev-only                                 Only raise requirements in "require-dev".
+  -R, --no-dev-only                              Only raise requirements in "require".
+      --skip-blocked                             Leave out the raises that do not resolve together with the others and install the rest.
+      --dry-run                                  Outputs the raises, but will not change anything.
+  -f, --format=FORMAT                            Format of the output: text or json [default: "text"]
+      --ignore-platform-req=IGNORE-PLATFORM-REQ  Ignore a specific platform requirement (php & ext- packages). (multiple values allowed)
+      --ignore-platform-reqs                     Ignore all platform requirements (php & ext- packages).
+  -h, --help                                     Display help for the given command. When no command is given display help for the list command
+  -q, --quiet                                    Do not output any message
+  -V, --version                                  Display this application version
+      --ansi|--no-ansi                           Force (or disable --no-ansi) ANSI output
+  -n, --no-interaction                           Do not ask any interactive question
+      --profile                                  Display timing and memory usage information
+      --no-plugins                               Whether to disable plugins.
+      --no-scripts                               Skips the execution of all scripts defined in composer.json file.
+  -d, --working-dir=WORKING-DIR                  If specified, use the given directory as working directory.
+      --no-cache                                 Prevent use of the cache
+  -v|vv|vvv, --verbose                           Increase the verbosity of messages: 1 for normal output, 2 for more verbose output and 3 for debug
+
+Help:
+  The raise command moves your composer.json requirements to the latest
+  releases, including new major versions, then resolves and installs them in one
+  update, like require --with-all-dependencies. Platform requirements are left alone.
+  
+  Each constraint keeps its operator: ^1.2 becomes ^3.1, ~1.2 becomes ~3.1 and an
+  exact 1.2.3 becomes 3.1.0. Other constraints (ranges, ||, wildcards,
+  branches, aliases) are reported and left as they are.
+  
+  When the raised requirements do not resolve together, nothing changes and the
+  raises that block are reported with the reason; --skip-blocked installs the
+  others instead.
+  
+  This command is maestro's own; Composer has no equivalent.
+  

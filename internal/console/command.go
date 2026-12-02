@@ -88,7 +88,6 @@ type Command struct {
 	aliases                []string
 	definition             *InputDefinition
 	hidden                 bool
-	unlisted               bool
 	help                   string
 	description            string
 	fullDefinition         *InputDefinition
@@ -374,20 +373,7 @@ func (c *Command) SetHidden(hidden bool) *Command {
 }
 
 // IsHidden reports whether the command is hidden.
-func (c *Command) IsHidden() bool { return c.hidden || c.unlisted }
-
-// SetUnlisted hides the command from lists, and also from the
-// descriptions of the application that show hidden commands (list
-// --format=json and --format=xml): the command is not Composer's, so
-// nothing that describes Composer's commands may name it.
-func (c *Command) SetUnlisted() *Command {
-	c.unlisted = true
-
-	return c
-}
-
-// IsUnlisted reports whether SetUnlisted was called.
-func (c *Command) IsUnlisted() bool { return c.unlisted }
+func (c *Command) IsHidden() bool { return c.hidden }
 
 // SetDescription sets the description.
 func (c *Command) SetDescription(description string) *Command {

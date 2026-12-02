@@ -3,6 +3,7 @@
 package version
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -130,6 +131,10 @@ type FindBestCandidateOptions struct {
 	// ShowWarnings decides per candidate whether to warn about it; nil
 	// shows every warning (PHP's true).
 	ShowWarnings func(p pkg.PackageInterface) bool
+	// Exclude is maestro's own, not Composer's: the candidates it reports
+	// true for are left out (raise's, the versions the update policy
+	// blocks); nil leaves out none.
+	Exclude func(p pkg.PackageInterface) bool
 }
 
 // FindBestCandidate ports VersionSelector::findBestCandidate: the best
@@ -165,6 +170,9 @@ func (s *VersionSelector) FindBestCandidate(packageName string, opts FindBestCan
 		return nil, err
 	}
 	candidates := append([]pkg.PackageInterface(nil), found...)
+	if opts.Exclude != nil {
+		candidates = slices.DeleteFunc(candidates, opts.Exclude)
+	}
 
 	php.SortSlice(candidates, func(a, b pkg.PackageInterface) int {
 		aPriority := a.StabilityPriority()

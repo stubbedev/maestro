@@ -33,6 +33,13 @@ var checkStatuses = [numCheckStatuses]struct {
 	CheckFailed:  {GlyphCheckFailed, RoleDanger, Error},
 }
 
+// Mark is the outcome's glyph in its role, as formatter markup.
+func (status CheckStatus) Mark() string {
+	s := checkStatuses[status]
+
+	return s.role.Wrap(s.glyph.String())
+}
+
 // CheckList is the decorated look of a list of facts and checks
 // (diagnose): one line per fact, its label in a column; one line per
 // check, its outcome's glyph, its label in the same column and, for a
