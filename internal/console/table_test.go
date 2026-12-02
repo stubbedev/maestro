@@ -712,3 +712,48 @@ func TestTable_SprintfFormatErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestTable_VerticalRows(t *testing.T) {
+	divider := NewTableSeparator()
+	rowSeparator := NewTableSeparator()
+	headers := [][]any{{"ISBN", "Title"}, {"id", "name"}}
+	body := []any{[]any{"99921-58-10-7", "Divine Comedy"}, rowSeparator, []any{"9971-5-0210-0", nil}}
+
+	rows := verticalRows(headers, divider, body)
+
+	want := []any{
+		[]any{"ISBN", "Title"},
+		[]any{"id", "name"},
+		divider,
+		[]any{"99921-58-10-7", "Divine Comedy"},
+		rowSeparator,
+		[]any{"9971-5-0210-0", nil},
+	}
+	if len(rows) != len(want) {
+		t.Fatalf("verticalRows() has %d rows, want %d: %v", len(rows), len(want), rows)
+	}
+	for i := range want {
+		if fmt.Sprint(rows[i]) != fmt.Sprint(want[i]) {
+			t.Errorf("row %d = %v, want %v", i, rows[i], want[i])
+		}
+	}
+	if rows[2] != divider || rows[4] != rowSeparator {
+		t.Errorf("separators are not passed through as the same values: %v", rows)
+	}
+
+	rows[0].([]any)[0] = "changed"
+	rows[3].([]any)[0] = "changed"
+	if headers[0][0] != "ISBN" || body[0].([]any)[0] != "99921-58-10-7" {
+		t.Errorf("verticalRows() shares cells with its input: headers %v, body %v", headers, body)
+	}
+}
+
+func TestTable_VerticalRowsEmpty(t *testing.T) {
+	divider := NewTableSeparator()
+
+	rows := verticalRows(nil, divider, nil)
+
+	if len(rows) != 1 || rows[0] != divider {
+		t.Errorf("verticalRows(nil, divider, nil) = %v, want only the divider", rows)
+	}
+}

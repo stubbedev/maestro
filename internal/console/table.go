@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/maestro/internal/php"
+	"github.com/stubbedev/maestro/internal/util/capacity"
 )
 
 // Separator positions (Table::SEPARATOR_*).
@@ -319,17 +320,7 @@ func (t *Table) Render() (err error) {
 			}
 		}
 	} else {
-		rows = make([]any, 0, len(t.headers)+1+len(t.rows))
-		for _, h := range t.headers {
-			rows = append(rows, slices.Clone(h))
-		}
-		rows = append(rows, divider)
-		for _, r := range t.rows {
-			if cells, ok := r.([]any); ok {
-				r = slices.Clone(cells)
-			}
-			rows = append(rows, r)
-		}
+		rows = verticalRows(t.headers, divider, t.rows)
 	}
 
 	t.calculateNumberOfColumns(rows)
@@ -393,6 +384,22 @@ func (t *Table) Render() (err error) {
 	t.cleanup()
 
 	return nil
+}
+
+func verticalRows(headers [][]any, divider *TableSeparator, body []any) []any {
+	rows := make([]any, 0, capacity.Sum(len(headers), 1, len(body)))
+	for _, h := range headers {
+		rows = append(rows, slices.Clone(h))
+	}
+	rows = append(rows, divider)
+	for _, r := range body {
+		if cells, ok := r.([]any); ok {
+			r = slices.Clone(cells)
+		}
+		rows = append(rows, r)
+	}
+
+	return rows
 }
 
 func (t *Table) renderTopSeparator(isHeader, hasTitle bool) {
