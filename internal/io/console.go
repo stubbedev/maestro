@@ -7,6 +7,7 @@ import (
 	"runtime/metrics"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/stubbedev/maestro/internal/console"
@@ -54,6 +55,10 @@ type ConsoleIO struct {
 
 	// recorder records what is written (Record), nil when nothing does
 	recorder *Recorder
+
+	// live is the live line on the error output, nil until LiveLine
+	// starts it
+	live atomic.Pointer[console.LiveLine]
 }
 
 // PHPClass implements php.Classer.
@@ -257,17 +262,20 @@ func (c *ConsoleIO) doWrite(messages []string, newline, stderr bool, verbosity V
 		glue = "\n"
 	}
 
-	if stderr {
-		if co, ok := c.output.(console.ConsoleOutputInterface); ok {
-			console.WriteMessages(co.ErrorOutput(), messages, newline, options)
-			c.lastMessageErr = strings.Join(messages, glue)
-
-			return
-		}
+	out := c.output
+	if co, ok := c.output.(console.ConsoleOutputInterface); ok && stderr {
+		out = co.ErrorOutput()
+		c.lastMessageErr = strings.Join(messages, glue)
+	} else {
+		c.lastMessage = strings.Join(messages, glue)
 	}
+	write := func() { console.WriteMessages(out, messages, newline, options) }
+	if live := c.live.Load(); live != nil {
+		live.Around(write)
 
-	console.WriteMessages(c.output, messages, newline, options)
-	c.lastMessage = strings.Join(messages, glue)
+		return
+	}
+	write()
 }
 
 // Overwrite implements IO.
@@ -520,6 +528,21 @@ func (c *ConsoleIO) ProgressBar(maxSteps int) *console.ProgressBar {
 	}
 
 	return bar
+}
+
+// LiveLine returns the line redrawn in place on the error output, nil
+// unless it is a styled terminal. It is maestro's own: what this IO writes
+// meanwhile is written above it.
+func (c *ConsoleIO) LiveLine() *console.LiveLine {
+	if live := c.live.Load(); live != nil {
+		return live
+	}
+	live := console.NewLiveLine(c.errorOutput())
+	if live == nil || !c.live.CompareAndSwap(nil, live) {
+		return c.live.Load()
+	}
+
+	return live
 }
 
 // Table returns a table on the output (getTable).
