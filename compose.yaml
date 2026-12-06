@@ -10,7 +10,8 @@
 # the extensions the e2e job adds (zip, bz2), Info-ZIP UnZip 6.00 and GNU
 # tar for the archive differential tests, git, and golangci-lint as CI pins
 # it. The checkout is mounted at /src; the Go caches and the e2e cache
-# (the pinned Composer phar) live in named volumes.
+# (the pinned Composer phar) live in named volumes, the Go build cache in
+# its own (gocache) so host-side cleanup can cap it by name.
 
 x-dev: &dev
   build:
@@ -28,7 +29,7 @@ x-dev: &dev
       COPY --from=lint /usr/bin/golangci-lint /usr/local/bin/golangci-lint
       # Any user id runs here (MAESTRO_UID): HOME and the cache volumes
       # are writable by all, and the mounted checkout is trusted.
-      RUN mkdir -p /home/dev/.cache /home/dev/go \
+      RUN mkdir -p /home/dev/.cache/go-build /home/dev/go \
        && chmod -R 0777 /home/dev \
        && git config --system safe.directory '*'
       ENV PATH=/usr/local/go/bin:/home/dev/go/bin:$$PATH \
@@ -47,6 +48,7 @@ x-dev: &dev
   volumes:
     - .:/src
     - cache:/home/dev/.cache
+    - gocache:/home/dev/.cache/go-build
     - go-mod:/home/dev/go
   environment:
     MAESTRO_PHP_TESTS: "1"
@@ -95,4 +97,5 @@ services:
 
 volumes:
   cache:
+  gocache:
   go-mod:
