@@ -406,10 +406,11 @@ These change frozen behaviour on purpose; nothing else may.
     `bump` only raises lower bounds within the existing ranges.
     `upgrade`, the obvious name, is already `update`'s alias, so the
     command is `raise`. It is listed among Composer's commands, so `list`
-    (every format) and `help` describe it too; everything else they show
-    is Composer's (TestHelp_List and TestHelp_ListJSON compare it with
-    Composer's output, raise left out, as the end-to-end tests do in
-    every format, and `help raise` has its own golden). It adds no
+    (every format, styled or not), `help` and the completion of command
+    names describe it too; everything else they show is Composer's
+    (TestHelp_List and TestHelp_ListJSON compare it with Composer's
+    output, raise left out, as the end-to-end tests do in every format
+    and in `_complete`, and `help raise` has its own golden). It adds no
     composer.json `config` key, and every other command behaves exactly
     as before.
     - Each requirement of `require` and `require-dev` (`-D`/`-R`, package

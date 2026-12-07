@@ -27,7 +27,7 @@ func TestCommands_NameTheirOwnPHPClass(t *testing.T) {
 	types := map[string]string{}
 	for _, c := range commands {
 		class, typ := c.PHPClass(), fmt.Sprintf("%T", c)
-		own := isOwnCommand(c)
+		own := commandtest.IsOwnCommand(c)
 		if !own && !strings.HasPrefix(class, `Composer\Command\`) && !strings.HasPrefix(class, `Symfony\Component\Console\Command\`) || class == (&console.Command{}).PHPClass() {
 			t.Errorf("%s is of class %q", typ, class)
 		}

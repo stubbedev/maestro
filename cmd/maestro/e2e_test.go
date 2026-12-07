@@ -55,8 +55,10 @@
 //     version, maestro's logo and version; docs/PORTING.md deviation 8),
 //     at the start of the output only: the command list and options after
 //     it are compared.
-//   - maestro's own commands (raise) where list and help describe them,
-//     in every format (withoutOwnCommands; docs/PORTING.md deviation 10):
+//   - maestro's own commands (raise) where list, help and the completion
+//     of command names describe them, in every format, styled or not
+//     (withoutOwnCommands; docs/PORTING.md deviation 10): `list
+//     --format=json` without them is decoded and encoded again, and
 //     everything else they show is compared with Composer's.
 //   - The random APCu prefix in vendor/composer/autoload_real.php
 //     (dump-autoload --apcu without --apcu-prefix: bin2hex(random_bytes(10))).
@@ -94,9 +96,11 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/stubbedev/maestro/internal/command/commandtest"
 	"github.com/stubbedev/maestro/internal/switches"
 	"github.com/stubbedev/maestro/internal/testutil"
 	"github.com/stubbedev/maestro/internal/upstream"
@@ -857,24 +861,40 @@ func normalizeOutput(s string) string {
 	return maestroVersion.ReplaceAllString(s, "")
 }
 
-// ownCommandDescriptions match maestro's own commands (raise) where list
-// and help describe them, in every format: a command line of the text
-// formats, a command and its namespace entry in JSON and XML, a table of
-// contents line and a section in Markdown.
-var ownCommandDescriptions = []*regexp.Regexp{
-	regexp.MustCompile(`\{"name":"raise","description":"[^"]*","usage":\[[^\]]*\],"hidden":(?:true|false)\},?`),
-	regexp.MustCompile(`"raise",`),
-	regexp.MustCompile(`(?s)\n *<command id="raise" .*?\n    </command>`),
-	regexp.MustCompile(`\n *<command>raise</command>`),
-	regexp.MustCompile(`\n\* \[` + "`raise`" + `\]\(#raise\)`),
-	regexp.MustCompile("(?s)`raise`\n-+\n.*?\n(`[^`\n]+`\n-+\n)"),
-	regexp.MustCompile(`(?m)^ *raise +\S.*\n`),
-}
+var ownCommands = sync.OnceValue(commandtest.OwnCommands)
 
-// withoutOwnCommands leaves out the descriptions of maestro's own
-// commands.
+var ownCommandDescriptions = sync.OnceValue(func() []*regexp.Regexp {
+	if len(ownCommands()) == 0 {
+		return nil
+	}
+	quoted := make([]string, 0, len(ownCommands()))
+	for _, name := range ownCommands() {
+		quoted = append(quoted, regexp.QuoteMeta(name))
+	}
+	name := "(?:" + strings.Join(quoted, "|") + ")"
+	style := "(?:\x1b\\[[0-9;]*m)*"
+
+	return []*regexp.Regexp{
+		regexp.MustCompile(`(?s)\n *<command id="` + name + `" .*?\n    </command>`),
+		regexp.MustCompile(`\n *<command>` + name + `</command>`),
+		regexp.MustCompile(`\n\* \[` + "`" + name + "`" + `\]\(#` + name + `\)`),
+		regexp.MustCompile("(?s)`" + name + "`\n-+\n.*?\n(`[^`\n]+`\n-+\n)"),
+		regexp.MustCompile(`(?m)^ *` + style + name + style + ` +\S.*\n`),
+		regexp.MustCompile(`(?m)^` + name + `\r?\n|\r?\n` + name + `\r?$`),
+	}
+})
+
 func withoutOwnCommands(s string) string {
-	for _, re := range ownCommandDescriptions {
+	if strings.HasPrefix(s, `{"application":`) {
+		stripped, _, err := commandtest.WithoutCommandsJSON(s, ownCommands())
+		if err != nil {
+			return s
+		}
+
+		return stripped
+	}
+
+	for _, re := range ownCommandDescriptions() {
 		s = re.ReplaceAllString(s, "${1}")
 	}
 
@@ -1033,6 +1053,28 @@ func TestNormalizeScript(t *testing.T) {
 	} {
 		if got := normalizeScript(c.in, script); got != c.want {
 			t.Errorf("normalizeScript(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestWithoutOwnCommands(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{
+			`{"application":{"name":"Composer","version":"2.11.3"},"commands":[{"name":"prohibits","usage":["prohibits"],"definition":{"arguments":{"package":{"name":"package"}},"options":{"help":{"name":"--help"}}},"hidden":false},{"name":"raise","description":"Raises","usage":["raise [-t|--target TARGET]"],"help":"The <info>raise<\/info> command","definition":{"arguments":{"packages":{"name":"packages"}},"options":{"target":{"name":"--target"}}},"hidden":false},{"name":"reinstall","usage":["reinstall"],"hidden":false}],"namespaces":[{"id":"_global","commands":["prohibits","raise","reinstall"]}]}`,
+			`{"application":{"name":"Composer","version":"2.11.3"},"commands":[{"name":"prohibits","usage":["prohibits"],"definition":{"arguments":{"package":{"name":"package"}},"options":{"help":{"name":"--help"}}},"hidden":false},{"name":"reinstall","usage":["reinstall"],"hidden":false}],"namespaces":[{"id":"_global","commands":["prohibits","reinstall"]}]}`,
+		},
+		{
+			"  \x1b[32mprohibits\x1b[39m  [why-not] Shows\n  \x1b[32mraise\x1b[39m      Raises\n  \x1b[32mreinstall\x1b[39m  Uninstalls\n",
+			"  \x1b[32mprohibits\x1b[39m  [why-not] Shows\n  \x1b[32mreinstall\x1b[39m  Uninstalls\n",
+		},
+		{"  raise      Raises\n  reinstall  Uninstalls\n", "  reinstall  Uninstalls\n"},
+		{"self-update\nraise\npest:dump-plugins", "self-update\npest:dump-plugins"},
+		{"self-update\nselfupdate\nraise", "self-update\nselfupdate"},
+		{"raise\r\nreinstall", "reinstall"},
+		{"raised\npraise\nraise-it", "raised\npraise\nraise-it"},
+	} {
+		if got := withoutOwnCommands(c.in); got != c.want {
+			t.Errorf("withoutOwnCommands(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }

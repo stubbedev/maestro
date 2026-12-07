@@ -8,8 +8,6 @@ import (
 
 	"github.com/stubbedev/maestro/internal/command/commandtest"
 	"github.com/stubbedev/maestro/internal/composer"
-	"github.com/stubbedev/maestro/internal/console"
-	"github.com/stubbedev/maestro/internal/php"
 	"github.com/stubbedev/maestro/internal/ui"
 )
 
@@ -51,12 +49,6 @@ func compareHelp(t *testing.T, golden, got, want string) {
 	}
 }
 
-// isOwnCommand is whether c is maestro's own (docs/PORTING.md deviation
-// 10): Composer's goldens do not describe it.
-func isOwnCommand(c console.Commander) bool {
-	return strings.HasPrefix(c.PHPClass(), `Maestro\Command\`)
-}
-
 // listedCommands are the names `list` shows: every command but the
 // hidden ones, without aliases.
 func listedCommands(t *testing.T) []string {
@@ -65,20 +57,6 @@ func listedCommands(t *testing.T) []string {
 	for _, nc := range commandtest.NewApplication().All("") {
 		cmd := nc.Command.Base()
 		if nc.Name == cmd.Name() && !cmd.IsHidden() {
-			names = append(names, nc.Name)
-		}
-	}
-	slices.Sort(names)
-
-	return names
-}
-
-// ownCommands are the names of maestro's own commands.
-func ownCommands(t *testing.T) []string {
-	t.Helper()
-	var names []string
-	for _, nc := range commandtest.NewApplication().All("") {
-		if nc.Name == nc.Command.Base().Name() && isOwnCommand(nc.Command) {
 			names = append(names, nc.Name)
 		}
 	}
@@ -113,7 +91,7 @@ func TestHelp_List(t *testing.T) {
 	got, want := runHelp(t, "list.txt", "command", "list")
 	gotBanner, gotRest, _ := strings.Cut(got, "\n\n")
 	_, wantRest, _ := strings.Cut(want, "\n\n")
-	own := ownCommands(t)
+	own := commandtest.OwnCommands()
 	lines := strings.SplitAfter(gotRest, "\n")
 	composerLines := slices.DeleteFunc(slices.Clone(lines), func(line string) bool {
 		name, _, _ := strings.Cut(strings.TrimSpace(line), " ")
@@ -135,44 +113,13 @@ func TestHelp_List(t *testing.T) {
 // definition) with Composer's, maestro's own commands left out of it.
 func TestHelp_ListJSON(t *testing.T) {
 	got, want := runHelp(t, "list.json", "command", "list", "--format", "json")
-	decoded, err := php.JSONDecode(got, true)
+	own := commandtest.OwnCommands()
+	stripped, listed, err := commandtest.WithoutCommandsJSON(got, own)
 	if err != nil {
 		t.Fatalf("list --format=json: %v\n%s", err, got)
 	}
-	data := decoded.(*php.Array)
-	own := ownCommands(t)
-	field := func(a *php.Array, key string) any {
-		v, ok := a.Get(key)
-		if !ok {
-			t.Fatalf("list --format=json has no %q in:\n%s", key, got)
-		}
-
-		return v
-	}
-	commands := field(data, "commands").(*php.Array)
-	composerCommands := php.NewArray()
-	for _, c := range commands.All() {
-		if !slices.Contains(own, php.ToString(field(c.(*php.Array), "name"))) {
-			composerCommands.Append(c)
-		}
-	}
-	if listed := commands.Len() - composerCommands.Len(); listed != len(own) {
+	if listed != len(own) {
 		t.Errorf("list --format=json describes %d of maestro's own commands %v", listed, own)
-	}
-	data.Set("commands", composerCommands)
-	for _, ns := range field(data, "namespaces").(*php.Array).All() {
-		namespace := ns.(*php.Array)
-		names := php.NewArray()
-		for _, name := range field(namespace, "commands").(*php.Array).All() {
-			if !slices.Contains(own, php.ToString(name)) {
-				names.Append(name)
-			}
-		}
-		namespace.Set("commands", names)
-	}
-	stripped, err := php.JSONEncode(data, 0)
-	if err != nil {
-		t.Fatal(err)
 	}
 	compareHelp(t, "list.json", stripped, want)
 }
