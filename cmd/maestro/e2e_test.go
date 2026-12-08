@@ -880,7 +880,8 @@ var ownCommandDescriptions = sync.OnceValue(func() []*regexp.Regexp {
 		regexp.MustCompile(`\n\* \[` + "`" + name + "`" + `\]\(#` + name + `\)`),
 		regexp.MustCompile("(?s)`" + name + "`\n-+\n.*?\n(`[^`\n]+`\n-+\n)"),
 		regexp.MustCompile(`(?m)^ *` + style + name + style + ` +\S.*\n`),
-		regexp.MustCompile(`(?m)^` + name + `\r?\n|\r?\n` + name + `\r?\z`),
+		regexp.MustCompile(`\r?\n` + name + `(\r?\n)?\z`),
+		regexp.MustCompile(`(?m)^` + name + `\r?\n`),
 	}
 })
 
@@ -1073,6 +1074,9 @@ func TestWithoutOwnCommands(t *testing.T) {
 		{"raise\r\nreinstall", "reinstall"},
 		{"self-update\r\nraise\r\n", "self-update\r\n"},
 		{"self-update\r\nraise", "self-update"},
+		{"self-update\nraise\r\n", "self-update\r\n"},
+		{"self-update\nraise\n", "self-update\n"},
+		{"raise\r\n", ""},
 		{"raised\npraise\nraise-it", "raised\npraise\nraise-it"},
 	} {
 		if got := withoutOwnCommands(c.in); got != c.want {
