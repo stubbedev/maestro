@@ -19,6 +19,11 @@ abstract class VcsDownloader implements \Composer\Downloader\ChangeReportInterfa
         throw new \Maestro\Shim\UnsupportedApiException('maestro does not support Composer\\Downloader\\VcsDownloader::__construct() in plugins yet');
     }
 
+    protected function assertValidReference(?string $reference): void
+    {
+        throw new \Maestro\Shim\UnsupportedApiException('maestro does not support Composer\\Downloader\\VcsDownloader::assertValidReference() in plugins yet');
+    }
+
     protected function cleanChanges(\Composer\Package\PackageInterface $package, string $path, bool $update): \React\Promise\PromiseInterface
     {
         throw new \Maestro\Shim\UnsupportedApiException('maestro does not support Composer\\Downloader\\VcsDownloader::cleanChanges() in plugins yet');

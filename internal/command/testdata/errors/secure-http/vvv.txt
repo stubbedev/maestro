@@ -1,4 +1,4 @@
-Running 2.11.3 (2026-11-24 10:14:18) with PHP @PHP@ on @OS@
+Running 2.11.4 (2026-12-09 16:36:26) with PHP @PHP@ on @OS@
 Reading ./composer.json (@DIR@/p/composer.json)
 Loading config file ./composer.json (@DIR@/p/composer.json)
 Checked CA file @CAFILE@: valid
@@ -6,7 +6,6 @@ Executing command (CWD): 'git' '--version'
 Executing command (@DIR@/p): 'git' 'branch' '-a' '--no-color' '--no-abbrev' '-v'
 Executing command (@DIR@/p): 'git' 'describe' '--exact-match' '--tags'
 Executing command (@DIR@/p): 'git' 'rev-list' '--no-commit-header' '--format=%H' '-n1' 'HEAD' '--no-show-signature'
-Executing command (@DIR@/p): 'hg' 'branch'
 Executing command (@DIR@/p): 'fossil' 'branch' 'list'
 Executing command (@DIR@/p): 'fossil' 'tag' 'list'
 Executing command (@DIR@/p): 'svn' 'info' '--xml'
@@ -25,25 +24,26 @@ In Config.php line 721:
 
 Exception trace:
   at @COMPOSER@/src/Composer/Config.php:721
- Composer\Config->prohibitUrlByConfig() at @COMPOSER@/src/Composer/Util/Http/CurlDownloader.php:231
- Composer\Util\Http\CurlDownloader->initDownload() at @COMPOSER@/src/Composer/Util/Http/CurlDownloader.php:193
+ Composer\Config->prohibitUrlByConfig() at @COMPOSER@/src/Composer/Util/Http/CurlDownloader.php:251
+ Composer\Util\Http\CurlDownloader->initDownload() at @COMPOSER@/src/Composer/Util/Http/CurlDownloader.php:209
  Composer\Util\Http\CurlDownloader->download() at @COMPOSER@/src/Composer/Util/HttpDownloader.php:342
  Composer\Util\HttpDownloader->startJob() at @COMPOSER@/src/Composer/Util/HttpDownloader.php:300
  Composer\Util\HttpDownloader->addJob() at @COMPOSER@/src/Composer/Util/HttpDownloader.php:108
- Composer\Util\HttpDownloader->get() at @COMPOSER@/src/Composer/Repository/ComposerRepository.php:1858
- Composer\Repository\ComposerRepository->fetchFile() at @COMPOSER@/src/Composer/Repository/ComposerRepository.php:1564
- Composer\Repository\ComposerRepository->loadRootServerFile() at @COMPOSER@/src/Composer/Repository/ComposerRepository.php:1186
+ Composer\Util\HttpDownloader->get() at @COMPOSER@/src/Composer/Repository/ComposerRepository.php:1859
+ Composer\Repository\ComposerRepository->fetchFile() at @COMPOSER@/src/Composer/Repository/ComposerRepository.php:1565
+ Composer\Repository\ComposerRepository->loadRootServerFile() at @COMPOSER@/src/Composer/Repository/ComposerRepository.php:1187
  Composer\Repository\ComposerRepository->hasProviders() at @COMPOSER@/src/Composer/Repository/ComposerRepository.php:577
  Composer\Repository\ComposerRepository->loadPackages() at @COMPOSER@/src/Composer/DependencyResolver/PoolBuilder.php:459
  Composer\DependencyResolver\PoolBuilder->loadPackagesMarkedForLoading() at @COMPOSER@/src/Composer/DependencyResolver/PoolBuilder.php:294
  Composer\DependencyResolver\PoolBuilder->buildPool() at @COMPOSER@/src/Composer/Repository/RepositorySet.php:379
- Composer\Repository\RepositorySet->createPool() at @COMPOSER@/src/Composer/Installer.php:538
- Composer\Installer->doUpdate() at @COMPOSER@/src/Composer/Installer.php:328
- Composer\Installer->run() at @COMPOSER@/src/Composer/Command/UpdateCommand.php:308
+ Composer\Repository\RepositorySet->createPool() at @COMPOSER@/src/Composer/Installer.php:557
+ Composer\Installer->doUpdate() at @COMPOSER@/src/Composer/Installer.php:347
+ Composer\Installer->doRun() at @COMPOSER@/src/Composer/Installer.php:276
+ Composer\Installer->run() at @COMPOSER@/src/Composer/Command/UpdateCommand.php:310
  Composer\Command\UpdateCommand->execute() at @COMPOSER@/vendor/symfony/console/Command/Command.php:298
  Symfony\Component\Console\Command\Command->run() at @COMPOSER@/vendor/symfony/console/Application.php:1040
  Symfony\Component\Console\Application->doRunCommand() at @COMPOSER@/vendor/symfony/console/Application.php:301
- Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:504
+ Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:508
  Composer\Console\Application->doRunComposer() at @COMPOSER@/src/Composer/Console/Application.php:169
  Composer\Console\Application->doRun() at @COMPOSER@/vendor/symfony/console/Application.php:171
  Symfony\Component\Console\Application->run() at @COMPOSER@/src/Composer/Console/Application.php:142

@@ -62,7 +62,7 @@ func (f Format) String() string {
 
 // rulesFormat is the version of this package's rules: of the tree an
 // archive extracts to, so trees cached under other rules are not reused.
-var rulesFormat = fsstate.Format{Name: "archive-rules", Version: 3}
+var rulesFormat = fsstate.Format{Name: "archive-rules", Version: 4}
 
 // Rules identifies everything that decides the tree an archive of format f
 // extracts to, besides the archive and the umask: this package's rules and,
@@ -245,6 +245,10 @@ var (
 	ErrLimit = errors.New("archive exceeds the extraction limits")
 	// ErrCorrupt means the archive cannot be read.
 	ErrCorrupt = errors.New("corrupt archive")
+	// ErrTopLevelSymlink means the archive's only top-level entry is a
+	// symlink, which ArchiveDownloader refuses to unwrap as the package
+	// directory.
+	ErrTopLevelSymlink = errors.New("single top-level symlink")
 )
 
 // Error describes why an archive cannot be extracted. Err is one of the

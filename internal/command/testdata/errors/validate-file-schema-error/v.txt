@@ -11,12 +11,12 @@ In Factory.php line 319:
 Exception trace:
   at @COMPOSER@/src/Composer/Factory.php:319
  Composer\Factory->createComposer() at @COMPOSER@/src/Composer/Factory.php:638
- Composer\Factory::create() at @COMPOSER@/src/Composer/Command/BaseCommand.php:317
+ Composer\Factory::create() at @COMPOSER@/src/Composer/Command/BaseCommand.php:318
  Composer\Command\BaseCommand->createComposerInstance() at @COMPOSER@/src/Composer/Command/ValidateCommand.php:92
  Composer\Command\ValidateCommand->execute() at @COMPOSER@/vendor/symfony/console/Command/Command.php:298
  Symfony\Component\Console\Command\Command->run() at @COMPOSER@/vendor/symfony/console/Application.php:1040
  Symfony\Component\Console\Application->doRunCommand() at @COMPOSER@/vendor/symfony/console/Application.php:301
- Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:504
+ Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:508
  Composer\Console\Application->doRunComposer() at @COMPOSER@/src/Composer/Console/Application.php:169
  Composer\Console\Application->doRun() at @COMPOSER@/vendor/symfony/console/Application.php:171
  Symfony\Component\Console\Application->run() at @COMPOSER@/src/Composer/Console/Application.php:142

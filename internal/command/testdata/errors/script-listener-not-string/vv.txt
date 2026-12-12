@@ -11,11 +11,11 @@ Exception trace:
   at @COMPOSER@/src/Composer/EventDispatcher/EventDispatcher.php:225
  Composer\Util\ErrorHandler::handle() at @COMPOSER@/src/Composer/EventDispatcher/EventDispatcher.php:225
  Composer\EventDispatcher\EventDispatcher->doDispatch() at @COMPOSER@/src/Composer/EventDispatcher/EventDispatcher.php:142
- Composer\EventDispatcher\EventDispatcher->dispatchScript() at @COMPOSER@/src/Composer/Command/RunScriptCommand.php:140
+ Composer\EventDispatcher\EventDispatcher->dispatchScript() at @COMPOSER@/src/Composer/Command/RunScriptCommand.php:141
  Composer\Command\RunScriptCommand->execute() at @COMPOSER@/vendor/symfony/console/Command/Command.php:298
  Symfony\Component\Console\Command\Command->run() at @COMPOSER@/vendor/symfony/console/Application.php:1040
  Symfony\Component\Console\Application->doRunCommand() at @COMPOSER@/vendor/symfony/console/Application.php:301
- Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:504
+ Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:508
  Composer\Console\Application->doRunComposer() at @COMPOSER@/src/Composer/Console/Application.php:169
  Composer\Console\Application->doRun() at @COMPOSER@/vendor/symfony/console/Application.php:171
  Symfony\Component\Console\Application->run() at @COMPOSER@/src/Composer/Console/Application.php:142

@@ -18,7 +18,7 @@ Warning: Accessing 127.0.0.1 over http which is an insecure protocol.
   - Downloading x/y (1.0.0)
     Failed to download x/y from dist: The "http://@SERVER@/status/500/x.zip" file could not be downloaded (HTTP/1.1 500 Internal Server Error)
 
-In CurlDownloader.php line 1027:
+In CurlDownloader.php line 1130:
                                                                                
   [Composer\Downloader\TransportException (100)]                               
   The "http://@SERVER@/status/500/x.zip" file could not be downloaded   
@@ -26,22 +26,23 @@ In CurlDownloader.php line 1027:
                                                                                
 
 Exception trace:
-  at @COMPOSER@/src/Composer/Util/Http/CurlDownloader.php:1027
- Composer\Util\Http\CurlDownloader->failResponse() at @COMPOSER@/src/Composer/Util/Http/CurlDownloader.php:618
+  at @COMPOSER@/src/Composer/Util/Http/CurlDownloader.php:1130
+ Composer\Util\Http\CurlDownloader->failResponse() at @COMPOSER@/src/Composer/Util/Http/CurlDownloader.php:663
  Composer\Util\Http\CurlDownloader->tick() at @COMPOSER@/src/Composer/Util/HttpDownloader.php:406
  Composer\Util\HttpDownloader->countActiveJobs() at @COMPOSER@/src/Composer/Util/Loop.php:103
  Composer\Util\Loop->runJobs() at @COMPOSER@/src/Composer/Util/Loop.php:75
  Composer\Util\Loop->wait() at @COMPOSER@/src/Composer/Installer/InstallationManager.php:440
  Composer\Installer\InstallationManager->waitOnPromises() at @COMPOSER@/src/Composer/Installer/InstallationManager.php:293
  Composer\Installer\InstallationManager->downloadAndExecuteBatch() at @COMPOSER@/src/Composer/Installer/InstallationManager.php:225
- Composer\Installer\InstallationManager->execute() at @COMPOSER@/src/Composer/Installer.php:886
- Composer\Installer->doInstall() at @COMPOSER@/src/Composer/Installer.php:690
- Composer\Installer->doUpdate() at @COMPOSER@/src/Composer/Installer.php:328
- Composer\Installer->run() at @COMPOSER@/src/Composer/Command/UpdateCommand.php:308
+ Composer\Installer\InstallationManager->execute() at @COMPOSER@/src/Composer/Installer.php:906
+ Composer\Installer->doInstall() at @COMPOSER@/src/Composer/Installer.php:710
+ Composer\Installer->doUpdate() at @COMPOSER@/src/Composer/Installer.php:347
+ Composer\Installer->doRun() at @COMPOSER@/src/Composer/Installer.php:276
+ Composer\Installer->run() at @COMPOSER@/src/Composer/Command/UpdateCommand.php:310
  Composer\Command\UpdateCommand->execute() at @COMPOSER@/vendor/symfony/console/Command/Command.php:298
  Symfony\Component\Console\Command\Command->run() at @COMPOSER@/vendor/symfony/console/Application.php:1040
  Symfony\Component\Console\Application->doRunCommand() at @COMPOSER@/vendor/symfony/console/Application.php:301
- Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:504
+ Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:508
  Composer\Console\Application->doRunComposer() at @COMPOSER@/src/Composer/Console/Application.php:169
  Composer\Console\Application->doRun() at @COMPOSER@/vendor/symfony/console/Application.php:171
  Symfony\Component\Console\Application->run() at @COMPOSER@/src/Composer/Console/Application.php:142

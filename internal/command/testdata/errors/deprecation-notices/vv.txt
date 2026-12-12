@@ -3,16 +3,16 @@ Deprecation Notice: The `composer` script name is reserved for internal use, ple
 Stack trace:
  @COMPOSER@/src/Composer/Package/Loader/ArrayLoader.php:281
  @COMPOSER@/src/Composer/Package/Loader/ArrayLoader.php:80
- @COMPOSER@/src/Composer/Package/Loader/RootPackageLoader.php:134
+ @COMPOSER@/src/Composer/Package/Loader/RootPackageLoader.php:136
  @COMPOSER@/src/Composer/Factory.php:401
  @COMPOSER@/src/Composer/Factory.php:638
- @COMPOSER@/src/Composer/Console/Application.php:680
- @COMPOSER@/src/Composer/Command/BaseCommand.php:131
- @COMPOSER@/src/Composer/Command/BaseCommand.php:242
+ @COMPOSER@/src/Composer/Console/Application.php:684
+ @COMPOSER@/src/Composer/Command/BaseCommand.php:132
+ @COMPOSER@/src/Composer/Command/BaseCommand.php:243
  @COMPOSER@/vendor/symfony/console/Command/Command.php:264
  @COMPOSER@/vendor/symfony/console/Application.php:1040
  @COMPOSER@/vendor/symfony/console/Application.php:301
- @COMPOSER@/src/Composer/Console/Application.php:504
+ @COMPOSER@/src/Composer/Console/Application.php:508
  @COMPOSER@/src/Composer/Console/Application.php:169
  @COMPOSER@/vendor/symfony/console/Application.php:171
  @COMPOSER@/src/Composer/Console/Application.php:142
@@ -21,16 +21,16 @@ Deprecation Notice: The `php` script name is reserved for internal use, please a
 Stack trace:
  @COMPOSER@/src/Composer/Package/Loader/ArrayLoader.php:281
  @COMPOSER@/src/Composer/Package/Loader/ArrayLoader.php:80
- @COMPOSER@/src/Composer/Package/Loader/RootPackageLoader.php:134
+ @COMPOSER@/src/Composer/Package/Loader/RootPackageLoader.php:136
  @COMPOSER@/src/Composer/Factory.php:401
  @COMPOSER@/src/Composer/Factory.php:638
- @COMPOSER@/src/Composer/Console/Application.php:680
- @COMPOSER@/src/Composer/Command/BaseCommand.php:131
- @COMPOSER@/src/Composer/Command/BaseCommand.php:242
+ @COMPOSER@/src/Composer/Console/Application.php:684
+ @COMPOSER@/src/Composer/Command/BaseCommand.php:132
+ @COMPOSER@/src/Composer/Command/BaseCommand.php:243
  @COMPOSER@/vendor/symfony/console/Command/Command.php:264
  @COMPOSER@/vendor/symfony/console/Application.php:1040
  @COMPOSER@/vendor/symfony/console/Application.php:301
- @COMPOSER@/src/Composer/Console/Application.php:504
+ @COMPOSER@/src/Composer/Console/Application.php:508
  @COMPOSER@/src/Composer/Console/Application.php:169
  @COMPOSER@/vendor/symfony/console/Application.php:171
  @COMPOSER@/src/Composer/Console/Application.php:142
@@ -41,13 +41,13 @@ Stack trace:
  @COMPOSER@/src/Composer/Factory.php:594
  @COMPOSER@/src/Composer/Factory.php:426
  @COMPOSER@/src/Composer/Factory.php:638
- @COMPOSER@/src/Composer/Console/Application.php:680
- @COMPOSER@/src/Composer/Command/BaseCommand.php:131
- @COMPOSER@/src/Composer/Command/BaseCommand.php:242
+ @COMPOSER@/src/Composer/Console/Application.php:684
+ @COMPOSER@/src/Composer/Command/BaseCommand.php:132
+ @COMPOSER@/src/Composer/Command/BaseCommand.php:243
  @COMPOSER@/vendor/symfony/console/Command/Command.php:264
  @COMPOSER@/vendor/symfony/console/Application.php:1040
  @COMPOSER@/vendor/symfony/console/Application.php:301
- @COMPOSER@/src/Composer/Console/Application.php:504
+ @COMPOSER@/src/Composer/Console/Application.php:508
  @COMPOSER@/src/Composer/Console/Application.php:169
  @COMPOSER@/vendor/symfony/console/Application.php:171
  @COMPOSER@/src/Composer/Console/Application.php:142
@@ -62,7 +62,7 @@ Stack trace:
  @COMPOSER@/vendor/symfony/console/Command/Command.php:298
  @COMPOSER@/vendor/symfony/console/Application.php:1040
  @COMPOSER@/vendor/symfony/console/Application.php:301
- @COMPOSER@/src/Composer/Console/Application.php:504
+ @COMPOSER@/src/Composer/Console/Application.php:508
  @COMPOSER@/src/Composer/Console/Application.php:169
  @COMPOSER@/vendor/symfony/console/Application.php:171
  @COMPOSER@/src/Composer/Console/Application.php:142
@@ -77,7 +77,7 @@ Stack trace:
  @COMPOSER@/vendor/symfony/console/Command/Command.php:298
  @COMPOSER@/vendor/symfony/console/Application.php:1040
  @COMPOSER@/vendor/symfony/console/Application.php:301
- @COMPOSER@/src/Composer/Console/Application.php:504
+ @COMPOSER@/src/Composer/Console/Application.php:508
  @COMPOSER@/src/Composer/Console/Application.php:169
  @COMPOSER@/vendor/symfony/console/Application.php:171
  @COMPOSER@/src/Composer/Console/Application.php:142
@@ -87,15 +87,15 @@ Deprecation Notice: The `composer` script name is reserved for internal use, ple
 Stack trace:
  @COMPOSER@/src/Composer/Package/Loader/ArrayLoader.php:281
  @COMPOSER@/src/Composer/Package/Loader/ArrayLoader.php:80
- @COMPOSER@/src/Composer/Package/Loader/RootPackageLoader.php:134
+ @COMPOSER@/src/Composer/Package/Loader/RootPackageLoader.php:136
  @COMPOSER@/src/Composer/Factory.php:401
  @COMPOSER@/src/Composer/Factory.php:638
- @COMPOSER@/src/Composer/Command/BaseCommand.php:317
+ @COMPOSER@/src/Composer/Command/BaseCommand.php:318
  @COMPOSER@/src/Composer/Command/ValidateCommand.php:92
  @COMPOSER@/vendor/symfony/console/Command/Command.php:298
  @COMPOSER@/vendor/symfony/console/Application.php:1040
  @COMPOSER@/vendor/symfony/console/Application.php:301
- @COMPOSER@/src/Composer/Console/Application.php:504
+ @COMPOSER@/src/Composer/Console/Application.php:508
  @COMPOSER@/src/Composer/Console/Application.php:169
  @COMPOSER@/vendor/symfony/console/Application.php:171
  @COMPOSER@/src/Composer/Console/Application.php:142
@@ -104,15 +104,15 @@ Deprecation Notice: The `php` script name is reserved for internal use, please a
 Stack trace:
  @COMPOSER@/src/Composer/Package/Loader/ArrayLoader.php:281
  @COMPOSER@/src/Composer/Package/Loader/ArrayLoader.php:80
- @COMPOSER@/src/Composer/Package/Loader/RootPackageLoader.php:134
+ @COMPOSER@/src/Composer/Package/Loader/RootPackageLoader.php:136
  @COMPOSER@/src/Composer/Factory.php:401
  @COMPOSER@/src/Composer/Factory.php:638
- @COMPOSER@/src/Composer/Command/BaseCommand.php:317
+ @COMPOSER@/src/Composer/Command/BaseCommand.php:318
  @COMPOSER@/src/Composer/Command/ValidateCommand.php:92
  @COMPOSER@/vendor/symfony/console/Command/Command.php:298
  @COMPOSER@/vendor/symfony/console/Application.php:1040
  @COMPOSER@/vendor/symfony/console/Application.php:301
- @COMPOSER@/src/Composer/Console/Application.php:504
+ @COMPOSER@/src/Composer/Console/Application.php:508
  @COMPOSER@/src/Composer/Console/Application.php:169
  @COMPOSER@/vendor/symfony/console/Application.php:171
  @COMPOSER@/src/Composer/Console/Application.php:142
@@ -123,12 +123,12 @@ Stack trace:
  @COMPOSER@/src/Composer/Factory.php:594
  @COMPOSER@/src/Composer/Factory.php:426
  @COMPOSER@/src/Composer/Factory.php:638
- @COMPOSER@/src/Composer/Command/BaseCommand.php:317
+ @COMPOSER@/src/Composer/Command/BaseCommand.php:318
  @COMPOSER@/src/Composer/Command/ValidateCommand.php:92
  @COMPOSER@/vendor/symfony/console/Command/Command.php:298
  @COMPOSER@/vendor/symfony/console/Application.php:1040
  @COMPOSER@/vendor/symfony/console/Application.php:301
- @COMPOSER@/src/Composer/Console/Application.php:504
+ @COMPOSER@/src/Composer/Console/Application.php:508
  @COMPOSER@/src/Composer/Console/Application.php:169
  @COMPOSER@/vendor/symfony/console/Application.php:171
  @COMPOSER@/src/Composer/Console/Application.php:142

@@ -21,13 +21,13 @@ Exception trace:
  Composer\Command\CreateProjectCommand->execute() at @COMPOSER@/vendor/symfony/console/Command/Command.php:298
  Symfony\Component\Console\Command\Command->run() at @COMPOSER@/vendor/symfony/console/Application.php:1040
  Symfony\Component\Console\Application->doRunCommand() at @COMPOSER@/vendor/symfony/console/Application.php:301
- Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:504
+ Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:508
  Composer\Console\Application->doRunComposer() at @COMPOSER@/src/Composer/Console/Application.php:169
  Composer\Console\Application->doRun() at @COMPOSER@/vendor/symfony/console/Application.php:171
  Symfony\Component\Console\Application->run() at @COMPOSER@/src/Composer/Console/Application.php:142
  Composer\Console\Application->run() at @COMPOSER@/bin/composer:113
 
-In RemoteFilesystem.php line 505:
+In RemoteFilesystem.php line 507:
                                                                                
   [Composer\Downloader\TransportException]                                     
   The "packages.json" file could not be downloaded: Failed to open stream: No  
@@ -35,7 +35,7 @@ In RemoteFilesystem.php line 505:
                                                                                
 
 Exception trace:
-  at @COMPOSER@/src/Composer/Util/RemoteFilesystem.php:505
+  at @COMPOSER@/src/Composer/Util/RemoteFilesystem.php:507
  Composer\Util\RemoteFilesystem->get() at @COMPOSER@/src/Composer/Util/RemoteFilesystem.php:127
  Composer\Util\RemoteFilesystem->getContents() at @COMPOSER@/src/Composer/Util/HttpDownloader.php:256
  Composer\Util\HttpDownloader::{closure:Composer\Util\HttpDownloader::addJob():241}() at @COMPOSER@/vendor/react/promise/src/Promise.php:284
@@ -49,7 +49,7 @@ Exception trace:
  Composer\Command\CreateProjectCommand->execute() at @COMPOSER@/vendor/symfony/console/Command/Command.php:298
  Symfony\Component\Console\Command\Command->run() at @COMPOSER@/vendor/symfony/console/Application.php:1040
  Symfony\Component\Console\Application->doRunCommand() at @COMPOSER@/vendor/symfony/console/Application.php:301
- Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:504
+ Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:508
  Composer\Console\Application->doRunComposer() at @COMPOSER@/src/Composer/Console/Application.php:169
  Composer\Console\Application->doRun() at @COMPOSER@/vendor/symfony/console/Application.php:171
  Symfony\Component\Console\Application->run() at @COMPOSER@/src/Composer/Console/Application.php:142

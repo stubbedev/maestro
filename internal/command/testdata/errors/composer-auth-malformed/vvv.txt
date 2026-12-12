@@ -1,4 +1,4 @@
-Running 2.11.3 (2026-11-24 10:14:18) with PHP @PHP@ on @OS@
+Running 2.11.4 (2026-12-09 16:36:26) with PHP @PHP@ on @OS@
 Reading ./composer.json (@DIR@/p/composer.json)
 Reading ./composer.json (@DIR@/p/composer.json)
 
@@ -13,11 +13,11 @@ Exception trace:
   at @COMPOSER@/src/Composer/Factory.php:699
  Composer\Factory::loadComposerAuthEnv() at @COMPOSER@/src/Composer/Factory.php:221
  Composer\Factory::createConfig() at @COMPOSER@/src/Composer/Factory.php:480
- Composer\Factory::createGlobal() at @COMPOSER@/src/Composer/Command/BaseCommand.php:246
+ Composer\Factory::createGlobal() at @COMPOSER@/src/Composer/Command/BaseCommand.php:247
  Composer\Command\BaseCommand->initialize() at @COMPOSER@/vendor/symfony/console/Command/Command.php:264
  Symfony\Component\Console\Command\Command->run() at @COMPOSER@/vendor/symfony/console/Application.php:1040
  Symfony\Component\Console\Application->doRunCommand() at @COMPOSER@/vendor/symfony/console/Application.php:301
- Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:504
+ Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:508
  Composer\Console\Application->doRunComposer() at @COMPOSER@/src/Composer/Console/Application.php:169
  Composer\Console\Application->doRun() at @COMPOSER@/vendor/symfony/console/Application.php:171
  Symfony\Component\Console\Application->run() at @COMPOSER@/src/Composer/Console/Application.php:142

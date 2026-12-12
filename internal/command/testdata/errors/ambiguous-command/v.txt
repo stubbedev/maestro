@@ -11,7 +11,7 @@ In Application.php line 761:
 Exception trace:
   at @COMPOSER@/vendor/symfony/console/Application.php:761
  Symfony\Component\Console\Application->find() at @COMPOSER@/vendor/symfony/console/Application.php:259
- Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:504
+ Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:508
  Composer\Console\Application->doRunComposer() at @COMPOSER@/src/Composer/Console/Application.php:169
  Composer\Console\Application->doRun() at @COMPOSER@/vendor/symfony/console/Application.php:171
  Symfony\Component\Console\Application->run() at @COMPOSER@/src/Composer/Console/Application.php:142

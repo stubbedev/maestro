@@ -34,6 +34,11 @@ class Git
         throw new \Maestro\Shim\UnsupportedApiException('maestro does not support Composer\\Util\\Git::cleanEnv() in plugins yet');
     }
 
+    public static function disableLazyFetch()
+    {
+        throw new \Maestro\Shim\UnsupportedApiException('maestro does not support Composer\\Util\\Git::disableLazyFetch() in plugins yet');
+    }
+
     public function fetchRefOrSyncMirror(string $url, string $dir, string $ref, ?string $prettyVersion = null): bool
     {
         throw new \Maestro\Shim\UnsupportedApiException('maestro does not support Composer\\Util\\Git::fetchRefOrSyncMirror() in plugins yet');
@@ -77,6 +82,11 @@ class Git
     public static function parseRevListOutput(string $output, \Composer\Util\ProcessExecutor $process): string
     {
         throw new \Maestro\Shim\UnsupportedApiException('maestro does not support Composer\\Util\\Git::parseRevListOutput() in plugins yet');
+    }
+
+    public static function restoreLazyFetch($previous): void
+    {
+        throw new \Maestro\Shim\UnsupportedApiException('maestro does not support Composer\\Util\\Git::restoreLazyFetch() in plugins yet');
     }
 
     public function runCommand($commandCallable, string $url, ?string $cwd, bool $initialClone = false, &$commandOutput = null): void

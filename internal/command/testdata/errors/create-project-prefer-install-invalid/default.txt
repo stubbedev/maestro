@@ -1,5 +1,5 @@
 
-In BaseCommand.php line 366:
+In BaseCommand.php line 367:
                                                                          
   --prefer-install accepts one of "dist", "source" or "auto", got bogus  
                                                                          

@@ -39,21 +39,22 @@ Exception trace:
  React\Promise\Internal\FulfilledPromise->then() at @COMPOSER@/vendor/react/promise/src/Promise.php:181
  React\Promise\Promise::{closure:{closure:React\Promise\Promise::resolver():172}:173}() at @COMPOSER@/vendor/react/promise/src/Promise.php:222
  React\Promise\Promise->settle() at @COMPOSER@/vendor/react/promise/src/Promise.php:287
- React\Promise\Promise::{closure:React\Promise\Promise::call():285}() at @COMPOSER@/src/Composer/Util/Http/CurlDownloader.php:628
+ React\Promise\Promise::{closure:React\Promise\Promise::call():285}() at @COMPOSER@/src/Composer/Util/Http/CurlDownloader.php:673
  Composer\Util\Http\CurlDownloader->tick() at @COMPOSER@/src/Composer/Util/HttpDownloader.php:406
  Composer\Util\HttpDownloader->countActiveJobs() at @COMPOSER@/src/Composer/Util/Loop.php:103
  Composer\Util\Loop->runJobs() at @COMPOSER@/src/Composer/Util/Loop.php:75
  Composer\Util\Loop->wait() at @COMPOSER@/src/Composer/Installer/InstallationManager.php:440
  Composer\Installer\InstallationManager->waitOnPromises() at @COMPOSER@/src/Composer/Installer/InstallationManager.php:293
  Composer\Installer\InstallationManager->downloadAndExecuteBatch() at @COMPOSER@/src/Composer/Installer/InstallationManager.php:225
- Composer\Installer\InstallationManager->execute() at @COMPOSER@/src/Composer/Installer.php:886
- Composer\Installer->doInstall() at @COMPOSER@/src/Composer/Installer.php:690
- Composer\Installer->doUpdate() at @COMPOSER@/src/Composer/Installer.php:328
- Composer\Installer->run() at @COMPOSER@/src/Composer/Command/UpdateCommand.php:308
+ Composer\Installer\InstallationManager->execute() at @COMPOSER@/src/Composer/Installer.php:906
+ Composer\Installer->doInstall() at @COMPOSER@/src/Composer/Installer.php:710
+ Composer\Installer->doUpdate() at @COMPOSER@/src/Composer/Installer.php:347
+ Composer\Installer->doRun() at @COMPOSER@/src/Composer/Installer.php:276
+ Composer\Installer->run() at @COMPOSER@/src/Composer/Command/UpdateCommand.php:310
  Composer\Command\UpdateCommand->execute() at @COMPOSER@/vendor/symfony/console/Command/Command.php:298
  Symfony\Component\Console\Command\Command->run() at @COMPOSER@/vendor/symfony/console/Application.php:1040
  Symfony\Component\Console\Application->doRunCommand() at @COMPOSER@/vendor/symfony/console/Application.php:301
- Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:504
+ Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:508
  Composer\Console\Application->doRunComposer() at @COMPOSER@/src/Composer/Console/Application.php:169
  Composer\Console\Application->doRun() at @COMPOSER@/vendor/symfony/console/Application.php:171
  Symfony\Component\Console\Application->run() at @COMPOSER@/src/Composer/Console/Application.php:142

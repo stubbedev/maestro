@@ -1,4 +1,4 @@
-Running 2.11.3 (2026-11-24 10:14:18) with PHP @PHP@ on @OS@
+Running 2.11.4 (2026-12-09 16:36:26) with PHP @PHP@ on @OS@
 Failed to initialize global composer: Composer could not find the config file: @DIR@/home/composer.json
 To initialize a project, please create a composer.json file. See https://getcomposer.org/basic-usage
 Reading sub/composer.json (@DIR@/p/sub/composer.json)
@@ -9,7 +9,6 @@ Executing command (CWD): 'git' '--version'
 Executing command (sub): 'git' 'branch' '-a' '--no-color' '--no-abbrev' '-v'
 Executing command (sub): 'git' 'describe' '--exact-match' '--tags'
 Executing command (sub): 'git' 'rev-list' '--no-commit-header' '--format=%H' '-n1' 'HEAD' '--no-show-signature'
-Executing command (sub): 'hg' 'branch'
 Executing command (sub): 'fossil' 'branch' 'list'
 Executing command (sub): 'fossil' 'tag' 'list'
 Executing command (sub): 'svn' 'info' '--xml'

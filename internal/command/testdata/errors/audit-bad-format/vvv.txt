@@ -1,4 +1,4 @@
-Running 2.11.3 (2026-11-24 10:14:18) with PHP @PHP@ on @OS@
+Running 2.11.4 (2026-12-09 16:36:26) with PHP @PHP@ on @OS@
 Reading ./composer.json (@DIR@/p/composer.json)
 Loading config file ./composer.json (@DIR@/p/composer.json)
 Checked CA file @CAFILE@: valid
@@ -6,7 +6,6 @@ Executing command (CWD): 'git' '--version'
 Executing command (@DIR@/p): 'git' 'branch' '-a' '--no-color' '--no-abbrev' '-v'
 Executing command (@DIR@/p): 'git' 'describe' '--exact-match' '--tags'
 Executing command (@DIR@/p): 'git' 'rev-list' '--no-commit-header' '--format=%H' '-n1' 'HEAD' '--no-show-signature'
-Executing command (@DIR@/p): 'hg' 'branch'
 Executing command (@DIR@/p): 'fossil' 'branch' 'list'
 Executing command (@DIR@/p): 'fossil' 'tag' 'list'
 Executing command (@DIR@/p): 'svn' 'info' '--xml'
@@ -15,19 +14,19 @@ Failed to initialize global composer: Composer could not find the config file: @
 
 Reading @DIR@/p/vendor/composer/installed.json
 
-In BaseCommand.php line 469:
+In BaseCommand.php line 483:
                                                         
   [InvalidArgumentException]                            
   --format must be one of table, plain, json, summary.  
                                                         
 
 Exception trace:
-  at @COMPOSER@/src/Composer/Command/BaseCommand.php:469
- Composer\Command\BaseCommand->getAuditFormat() at @COMPOSER@/src/Composer/Command/AuditCommand.php:122
+  at @COMPOSER@/src/Composer/Command/BaseCommand.php:483
+ Composer\Command\BaseCommand->getAuditFormat() at @COMPOSER@/src/Composer/Command/AuditCommand.php:136
  Composer\Command\AuditCommand->execute() at @COMPOSER@/vendor/symfony/console/Command/Command.php:298
  Symfony\Component\Console\Command\Command->run() at @COMPOSER@/vendor/symfony/console/Application.php:1040
  Symfony\Component\Console\Application->doRunCommand() at @COMPOSER@/vendor/symfony/console/Application.php:301
- Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:504
+ Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:508
  Composer\Console\Application->doRunComposer() at @COMPOSER@/src/Composer/Console/Application.php:169
  Composer\Console\Application->doRun() at @COMPOSER@/vendor/symfony/console/Application.php:171
  Symfony\Component\Console\Application->run() at @COMPOSER@/src/Composer/Console/Application.php:142

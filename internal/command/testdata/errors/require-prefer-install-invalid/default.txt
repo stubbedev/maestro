@@ -5,7 +5,7 @@ Running composer update x/foo
 
 Installation failed, reverting ./composer.json and ./composer.lock to their original content.
 
-In BaseCommand.php line 366:
+In BaseCommand.php line 367:
                                                                        
   --prefer-install accepts one of "dist", "source" or "auto", got foo  
                                                                        

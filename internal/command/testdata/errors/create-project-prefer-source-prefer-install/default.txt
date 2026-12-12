@@ -1,5 +1,5 @@
 
-In BaseCommand.php line 349:
+In BaseCommand.php line 350:
                                                                   
   --prefer-source can not be used together with --prefer-install  
                                                                   

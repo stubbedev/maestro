@@ -75,4 +75,9 @@ class VcsRepository extends \Composer\Repository\ArrayRepository implements \Com
     {
         throw new \Maestro\Shim\UnsupportedApiException('maestro does not support Composer\\Repository\\VcsRepository::setLoader() in plugins yet');
     }
+
+    public function setRootRequiredBranches(array $branches): void
+    {
+        throw new \Maestro\Shim\UnsupportedApiException('maestro does not support Composer\\Repository\\VcsRepository::setRootRequiredBranches() in plugins yet');
+    }
 }

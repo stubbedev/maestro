@@ -34,7 +34,7 @@ class Auditor
         throw new \Maestro\Shim\UnsupportedApiException('maestro does not support Composer\\Advisory\\Auditor::filterAbandonedPackages() in plugins yet');
     }
 
-    public function needsCompleteAdvisoryLoad(array $advisories, array $ignoreList): bool
+    public function needsCompleteAdvisoryLoad(array $advisories, array $ignoreList, array $ignoredSeverities): bool
     {
         throw new \Maestro\Shim\UnsupportedApiException('maestro does not support Composer\\Advisory\\Auditor::needsCompleteAdvisoryLoad() in plugins yet');
     }

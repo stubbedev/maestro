@@ -1,4 +1,4 @@
-Running 2.11.3 (2026-11-24 10:14:18) with PHP @PHP@ on @OS@
+Running 2.11.4 (2026-12-09 16:36:26) with PHP @PHP@ on @OS@
 Reading ./composer.json (@DIR@/p/composer.json)
 Loading config file ./composer.json (@DIR@/p/composer.json)
 Checked CA file @CAFILE@: valid
@@ -6,7 +6,6 @@ Executing command (CWD): 'git' '--version'
 Executing command (@DIR@/p): 'git' 'branch' '-a' '--no-color' '--no-abbrev' '-v'
 Executing command (@DIR@/p): 'git' 'describe' '--exact-match' '--tags'
 Executing command (@DIR@/p): 'git' 'rev-list' '--no-commit-header' '--format=%H' '-n1' 'HEAD' '--no-show-signature'
-Executing command (@DIR@/p): 'hg' 'branch'
 Executing command (@DIR@/p): 'fossil' 'branch' 'list'
 Executing command (@DIR@/p): 'fossil' 'tag' 'list'
 Executing command (@DIR@/p): 'svn' 'info' '--xml'
@@ -18,7 +17,6 @@ Loading config file ./composer.json (@DIR@/p/composer.json)
 Executing command (@DIR@/p): 'git' 'branch' '-a' '--no-color' '--no-abbrev' '-v'
 Executing command (@DIR@/p): 'git' 'describe' '--exact-match' '--tags'
 Executing command (@DIR@/p): 'git' 'rev-list' '--no-commit-header' '--format=%H' '-n1' 'HEAD' '--no-show-signature'
-Executing command (@DIR@/p): 'hg' 'branch'
 Executing command (@DIR@/p): 'fossil' 'branch' 'list'
 Executing command (@DIR@/p): 'fossil' 'tag' 'list'
 Executing command (@DIR@/p): 'svn' 'info' '--xml'
@@ -28,7 +26,6 @@ Loading config file ./composer.json (@DIR@/p/composer.json)
 Executing command (@DIR@/p): 'git' 'branch' '-a' '--no-color' '--no-abbrev' '-v'
 Executing command (@DIR@/p): 'git' 'describe' '--exact-match' '--tags'
 Executing command (@DIR@/p): 'git' 'rev-list' '--no-commit-header' '--format=%H' '-n1' 'HEAD' '--no-show-signature'
-Executing command (@DIR@/p): 'hg' 'branch'
 Executing command (@DIR@/p): 'fossil' 'branch' 'list'
 Executing command (@DIR@/p): 'fossil' 'tag' 'list'
 Executing command (@DIR@/p): 'svn' 'info' '--xml'
@@ -45,16 +42,16 @@ Exception trace:
   at @COMPOSER@/src/Composer/Package/Loader/ArrayLoader.php:420
  Composer\Package\Loader\ArrayLoader->createLink() at @COMPOSER@/src/Composer/Package/Loader/ArrayLoader.php:392
  Composer\Package\Loader\ArrayLoader->parseLinks() at @COMPOSER@/src/Composer/Package/Loader/ArrayLoader.php:71
- Composer\Package\Loader\ArrayLoader->load() at @COMPOSER@/src/Composer/Package/Loader/RootPackageLoader.php:134
+ Composer\Package\Loader\ArrayLoader->load() at @COMPOSER@/src/Composer/Package/Loader/RootPackageLoader.php:136
  Composer\Package\Loader\RootPackageLoader->load() at @COMPOSER@/src/Composer/Factory.php:401
  Composer\Factory->createComposer() at @COMPOSER@/src/Composer/Factory.php:638
- Composer\Factory::create() at @COMPOSER@/src/Composer/Console/Application.php:680
- Composer\Console\Application->getComposer() at @COMPOSER@/src/Composer/Command/BaseCommand.php:105
- Composer\Command\BaseCommand->requireComposer() at @COMPOSER@/src/Composer/Command/UpdateCommand.php:137
+ Composer\Factory::create() at @COMPOSER@/src/Composer/Console/Application.php:684
+ Composer\Console\Application->getComposer() at @COMPOSER@/src/Composer/Command/BaseCommand.php:106
+ Composer\Command\BaseCommand->requireComposer() at @COMPOSER@/src/Composer/Command/UpdateCommand.php:139
  Composer\Command\UpdateCommand->execute() at @COMPOSER@/vendor/symfony/console/Command/Command.php:298
  Symfony\Component\Console\Command\Command->run() at @COMPOSER@/vendor/symfony/console/Application.php:1040
  Symfony\Component\Console\Application->doRunCommand() at @COMPOSER@/vendor/symfony/console/Application.php:301
- Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:504
+ Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:508
  Composer\Console\Application->doRunComposer() at @COMPOSER@/src/Composer/Console/Application.php:169
  Composer\Console\Application->doRun() at @COMPOSER@/vendor/symfony/console/Application.php:171
  Symfony\Component\Console\Application->run() at @COMPOSER@/src/Composer/Console/Application.php:142
@@ -73,16 +70,16 @@ Exception trace:
  Composer\Package\Version\VersionParser->parseConstraints() at @COMPOSER@/src/Composer/Package/Loader/ArrayLoader.php:418
  Composer\Package\Loader\ArrayLoader->createLink() at @COMPOSER@/src/Composer/Package/Loader/ArrayLoader.php:392
  Composer\Package\Loader\ArrayLoader->parseLinks() at @COMPOSER@/src/Composer/Package/Loader/ArrayLoader.php:71
- Composer\Package\Loader\ArrayLoader->load() at @COMPOSER@/src/Composer/Package/Loader/RootPackageLoader.php:134
+ Composer\Package\Loader\ArrayLoader->load() at @COMPOSER@/src/Composer/Package/Loader/RootPackageLoader.php:136
  Composer\Package\Loader\RootPackageLoader->load() at @COMPOSER@/src/Composer/Factory.php:401
  Composer\Factory->createComposer() at @COMPOSER@/src/Composer/Factory.php:638
- Composer\Factory::create() at @COMPOSER@/src/Composer/Console/Application.php:680
- Composer\Console\Application->getComposer() at @COMPOSER@/src/Composer/Command/BaseCommand.php:105
- Composer\Command\BaseCommand->requireComposer() at @COMPOSER@/src/Composer/Command/UpdateCommand.php:137
+ Composer\Factory::create() at @COMPOSER@/src/Composer/Console/Application.php:684
+ Composer\Console\Application->getComposer() at @COMPOSER@/src/Composer/Command/BaseCommand.php:106
+ Composer\Command\BaseCommand->requireComposer() at @COMPOSER@/src/Composer/Command/UpdateCommand.php:139
  Composer\Command\UpdateCommand->execute() at @COMPOSER@/vendor/symfony/console/Command/Command.php:298
  Symfony\Component\Console\Command\Command->run() at @COMPOSER@/vendor/symfony/console/Application.php:1040
  Symfony\Component\Console\Application->doRunCommand() at @COMPOSER@/vendor/symfony/console/Application.php:301
- Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:504
+ Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:508
  Composer\Console\Application->doRunComposer() at @COMPOSER@/src/Composer/Console/Application.php:169
  Composer\Console\Application->doRun() at @COMPOSER@/vendor/symfony/console/Application.php:171
  Symfony\Component\Console\Application->run() at @COMPOSER@/src/Composer/Console/Application.php:142

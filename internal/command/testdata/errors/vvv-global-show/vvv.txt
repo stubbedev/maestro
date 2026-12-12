@@ -1,5 +1,5 @@
 Changed current directory to @DIR@/home
-Running 2.11.3 (2026-11-24 10:14:18) with PHP @PHP@ on @OS@
+Running 2.11.4 (2026-12-09 16:36:26) with PHP @PHP@ on @OS@
 Reading ./composer.json (@DIR@/home/composer.json)
 Loading config file ./composer.json (@DIR@/home/composer.json)
 Checked CA file @CAFILE@: valid
@@ -7,7 +7,6 @@ Executing command (CWD): 'git' '--version'
 Executing command (@DIR@/home): 'git' 'branch' '-a' '--no-color' '--no-abbrev' '-v'
 Executing command (@DIR@/home): 'git' 'describe' '--exact-match' '--tags'
 Executing command (@DIR@/home): 'git' 'rev-list' '--no-commit-header' '--format=%H' '-n1' 'HEAD' '--no-show-signature'
-Executing command (@DIR@/home): 'hg' 'branch'
 Executing command (@DIR@/home): 'fossil' 'branch' 'list'
 Executing command (@DIR@/home): 'fossil' 'tag' 'list'
 Executing command (@DIR@/home): 'svn' 'info' '--xml'
