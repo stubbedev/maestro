@@ -796,6 +796,16 @@ Tests must pass on every CI machine, not just the one that recorded them:
   `TestTestdataNamesNoMachine` (`internal/testutil`) fails on a home
   directory or an installed package's path (`/nix/store/...`, Homebrew's)
   in any testdata.
+- Goldens describe no machine's PHP either. The resolver oracle's problem
+  messages read the loaded extensions and php.ini files, so
+  `tools/oracle/resolver/solve.php` takes them from
+  `tools/oracle/resolver/environment.php`, which stands in for
+  `extension_loaded()`, `php_ini_loaded_file()` and
+  `php_ini_scanned_files()` and fails the recording if Composer never
+  calls them. `solve.json` records both lists, and the Go test reports them.
+  Re-record it in the dev container with `just shell`, then
+  `php tools/oracle/resolver/solve.php`. Any PHP that runs the pinned
+  Composer writes the same file, byte for byte.
 - Where Composer follows readdir order, maestro does too
   (`util.ReadDirOrder`). Tests compare such results without depending on
   order, or build fixtures whose order is fixed. The live PHP oracles stay
