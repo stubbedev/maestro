@@ -8,6 +8,8 @@
 // internal/plugin/php/autoload.php (the index) and
 // internal/plugin/php/MANIFEST. `go generate ./internal/plugin` rebuilds
 // the index and the manifest after a hand-written shim file changes.
+// tools/shimgen also records the hashes of the Composer method bodies the
+// hand-written classes mirror (BodiesFile) for their review.
 package shimbuild
 
 import (

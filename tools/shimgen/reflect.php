@@ -3,7 +3,7 @@
 /*
  * Reflects Composer's public API for the plugin shim's presence parity
  * (docs/PLUGINS.md D7, §9.2). As plugins-survey/tools/apiindex.php does,
- * it loads every class of Composer 2.11.0's src/ and records, per class:
+ * it loads every class of the pinned Composer's src/ and records, per class:
  * kind, flags, parent, interfaces, traits, public and protected constants
  * and properties with their values, and every public or protected method
  * declared by the class with its exact signature. Values and defaults are
@@ -16,9 +16,15 @@
  * does not depend on where the checkout or the extracted shim lives, and
  * the shim, which keeps Composer's relative layout, matches it.
  *
+ * The bodies mode records, per class of Composer's src/, the sha256 of the
+ * source lines (signature to closing brace) of every method with a body
+ * the class declares itself, so tools/shimgen can tell which methods the
+ * shim mirrors changed upstream (internal/plugin/testdata/apibodies.txt).
+ *
  * Usage:
  *   php reflect.php ref <composer checkout>          Composer's src/
  *   php reflect.php shim <extracted shim root>      the shim's Composer classes
+ *   php reflect.php bodies <composer checkout>      Composer's method bodies
  *
  * Writes JSON to stdout.
  */
@@ -30,7 +36,7 @@ $mode = $argv[1] ?? '';
 $root = rtrim($argv[2] ?? '', '/');
 
 $classes = [];
-if ($mode === 'ref') {
+if ($mode === 'ref' || $mode === 'bodies') {
     require $root.'/vendor/autoload.php';
     $src = $root.'/src/';
     $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($src, FilesystemIterator::SKIP_DOTS));
@@ -57,7 +63,7 @@ if ($mode === 'ref') {
         }
     }
 } else {
-    fwrite(STDERR, "usage: php reflect.php ref|shim <root>\n");
+    fwrite(STDERR, "usage: php reflect.php ref|shim|bodies <root>\n");
     exit(2);
 }
 
@@ -69,7 +75,8 @@ foreach ($classes as $class) {
         fwrite(STDERR, "not loadable: $class\n");
         exit(1);
     }
-    $out[$class] = reflectClass(new ReflectionClass($class));
+    $r = new ReflectionClass($class);
+    $out[$class] = $mode === 'bodies' ? (object) methodBodies($r) : reflectClass($r);
 }
 
 echo json_encode($out, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR), "\n";
@@ -132,6 +139,31 @@ function reflectClass(ReflectionClass $r): array
     }
 
     return $c;
+}
+
+/**
+ * The sha256 of the source lines of each method with a body that $r
+ * declares in its own file, by method name, sorted.
+ */
+function methodBodies(ReflectionClass $r): array
+{
+    $file = $r->getFileName();
+    $lines = file($file);
+    if ($lines === false) {
+        throw new RuntimeException("cannot read $file");
+    }
+
+    $bodies = [];
+    foreach ($r->getMethods() as $m) {
+        if ($m->getDeclaringClass()->getName() !== $r->getName() || $m->isAbstract() || $m->getFileName() !== $file) {
+            continue;
+        }
+        $source = implode('', array_slice($lines, $m->getStartLine() - 1, $m->getEndLine() - $m->getStartLine() + 1));
+        $bodies[$m->getName()] = hash('sha256', $source);
+    }
+    ksort($bodies);
+
+    return $bodies;
 }
 
 /**

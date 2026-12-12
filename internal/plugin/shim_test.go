@@ -6,10 +6,13 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,6 +20,7 @@ import (
 
 	"github.com/stubbedev/maestro/internal/platform"
 	"github.com/stubbedev/maestro/internal/plugin/shimbuild"
+	"github.com/stubbedev/maestro/internal/semver"
 	"github.com/stubbedev/maestro/internal/upstream"
 )
 
@@ -435,4 +439,85 @@ func TestShim_VendoredDrift(t *testing.T) {
 
 		return err
 	})
+}
+
+// TestShim_BodiesReviewed: every upstream method body the shim mirrors was
+// reviewed against the release it has now (docs/PLUGINS.md §9.2). The
+// parity golden checks signatures only; a body that changed upstream is
+// recorded as unreviewed by tools/shimgen until the shim's copy has been
+// checked against it and the entry names the pinned release.
+func TestShim_BodiesReviewed(t *testing.T) {
+	reviews, err := shimbuild.ReadReviews(shimbuild.BodiesFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reviews) == 0 {
+		t.Fatalf("%s lists no method bodies; run `go run ./tools/shimgen`", shimbuild.BodiesFile)
+	}
+
+	release := regexp.MustCompile(`^\d+\.\d+\.\d+(-(alpha|beta|RC)\d+)?$`)
+	for _, key := range slices.Sorted(maps.Keys(reviews)) {
+		switch r := reviews[key]; {
+		case r.Reviewed == shimbuild.Unreviewed:
+			t.Errorf("%s changed upstream: bring the shim's copy in line with Composer %s, then mark it reviewed with %s in %s", key, upstream.ComposerVersion, upstream.ComposerVersion, shimbuild.BodiesFile)
+		case !release.MatchString(r.Reviewed):
+			t.Errorf("%s: reviewed %q, want a Composer release or %q", key, r.Reviewed, shimbuild.Unreviewed)
+		case semver.VersionCompare(r.Reviewed, upstream.ComposerVersion) > 0:
+			t.Errorf("%s: reviewed against %s, newer than the pinned Composer %s", key, r.Reviewed, upstream.ComposerVersion)
+		}
+	}
+}
+
+// TestShim_BodiesCurrent: the recorded body hashes are those of the pinned
+// Composer's sources, so TestShim_BodiesReviewed sees every change. It
+// needs php and .ref/composer (`ref-sync`).
+func TestShim_BodiesCurrent(t *testing.T) {
+	requirePHP(t)
+
+	const ref = "../../.ref/composer"
+	if _, err := os.Stat(ref + "/vendor/autoload.php"); err != nil {
+		t.Skip("no .ref/composer; run ref-sync")
+	}
+	phpBinary, ok := platform.FindPHP()
+	if !ok {
+		t.Fatal("no php")
+	}
+
+	out, err := exec.Command(phpBinary, "../../tools/shimgen/reflect.php", "bodies", ref).Output()
+	if err != nil {
+		t.Fatalf("reflect.php bodies %s: %v", ref, err)
+	}
+	hashes, err := shimbuild.ParseBodies(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mirrored, err := shimbuild.MirroredClasses("php")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := shimbuild.MirroredBodies(hashes, mirrored)
+
+	reviews, err := shimbuild.ReadReviews(shimbuild.BodiesFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make(map[string]string, len(reviews))
+	for key, r := range reviews {
+		got[key] = r.Hash
+	}
+
+	if maps.Equal(got, want) {
+		return
+	}
+	for _, key := range slices.Sorted(maps.Keys(want)) {
+		if got[key] != want[key] {
+			t.Errorf("%s: recorded %q, Composer's body hashes to %s", key, got[key], want[key])
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(got)) {
+		if _, ok := want[key]; !ok {
+			t.Errorf("%s: recorded, but the shim mirrors no such Composer method", key)
+		}
+	}
+	t.Errorf("%s is stale; run `go run ./tools/shimgen`", shimbuild.BodiesFile)
 }

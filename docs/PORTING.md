@@ -264,11 +264,18 @@ Taking a release in:
    PHPUnit test or fixture in its Go port and `testdata/`.
 3. Regenerate what is generated from Composer's sources when they changed:
    the oracles' goldens (`tools/oracle/<package>`), the shim's vendored
-   libraries (`tools/shimvendor`) and its API stubs and parity golden
-   (`tools/shimgen`). Then run `just shim-lines` (`tools/shimlines`),
+   libraries (`tools/shimvendor`) and its API stubs, parity golden and
+   method body record (`tools/shimgen`); bring every method body it marks
+   `unreviewed` in `internal/plugin/testdata/apibodies.txt` in line with the
+   release, then replace `unreviewed` with the release's version
+   (docs/PLUGINS.md §9.2). Then run `just shim-lines` (`tools/shimlines`),
    which fails on every `@line` annotation of the shim whose line in
    Composer's source no longer makes the annotated call, naming the line
    where that call now is; correct those numbers.
+   Copy the CA bundle Composer ships,
+   `.ref/composer/vendor/composer/ca-bundle/res/cacert.pem`, over
+   `internal/util/http/res/cacert.pem`; `TestCaBundle_FollowsComposer`
+   fails while the two differ.
 4. `just check`, then `just e2e`, which compares maestro with the new
    release's phar.
 
@@ -878,7 +885,7 @@ optimises with (docs/BENCHMARKS.md).
 | --- | --- |
 | `tools/oracle/<package>` | generates the goldens of differential tests from `.ref/` |
 | `tools/shimvendor` | vendors the PHP libraries Composer's phar ships into the shim (`internal/plugin/php/lib`) |
-| `tools/shimgen` | generates the shim's API-parity stubs and golden from Composer's `src/` |
+| `tools/shimgen` | generates the shim's API-parity stubs and golden, and records its mirrored method bodies, from Composer's `src/` |
 | `tools/shimlines` | checks the shim's `@line` annotations against Composer's `src/` (`just shim-lines`) |
 | `tools/fetchdists` | downloads real dist archives for the store's differential test |
 | `tools/deadcode` | fails on functions nothing reaches (`just deadcode`, CI) |

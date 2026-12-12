@@ -2344,6 +2344,15 @@ reports are actionable.
   test reflects the shim in a real php and requires an exact match, except
   for an explicit allowlist (for example `Compiler`). It also requires that
   no extra `Composer\*` classes exist.
+- **Body review.** Parity covers signatures, not behaviour. `tools/shimgen`
+  also records in `internal/plugin/testdata/apibodies.txt` the sha256 of
+  the source of every method of the Composer classes the shim implements
+  by hand (`internal/plugin/php/src`), with the release the shim's copy was
+  last reviewed against. A body whose hash changed, or a new one, is
+  written as `unreviewed`; `TestShim_BodiesReviewed` fails until the shim
+  follows it and the entry names the pinned release. `TestShim_BodiesCurrent`
+  (with `.ref/composer`) fails when the recorded hashes are not the pinned
+  release's.
 - **Vendored drift.** The vendored library versions equal
   `.ref/composer/composer.lock`.
 - **Runtime.** The real child against a scripted Go peer:
