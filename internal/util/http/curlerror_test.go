@@ -95,14 +95,30 @@ func tlsListenCert(t *testing.T, parent *tls.Certificate, notAfter time.Time, mo
 				defer c.Close()
 
 				buf := make([]byte, 4096)
-				if _, err := c.Read(buf); err == nil {
-					_, _ = io.WriteString(c, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+				if _, err := c.Read(buf); err != nil {
+					drainBeforeClose(c)
+					return
 				}
+				_, _ = io.WriteString(c, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
 			}()
 		}
 	}()
 
 	return l.Addr().String()
+}
+
+func drainBeforeClose(c net.Conn) {
+	tc, ok := c.(*tls.Conn)
+	if !ok {
+		return
+	}
+	raw, ok := tc.NetConn().(*net.TCPConn)
+	if !ok {
+		return
+	}
+	_ = raw.CloseWrite()
+	_ = raw.SetReadDeadline(time.Now().Add(5 * time.Second))
+	_, _ = io.Copy(io.Discard, raw)
 }
 
 // testCA is a CA certificate and the file holding it.
