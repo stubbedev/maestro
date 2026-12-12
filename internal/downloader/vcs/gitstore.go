@@ -35,11 +35,73 @@ import (
 // (fixupCheckout) instead of running clone, remote, checkout and reset.
 
 // gitHost is what the key takes from git and its environment once per
-// downloader: none of it changes while maestro runs.
+// downloader: none of it changes while maestro runs. bypass is set when
+// the store must not be used, key otherwise.
 type gitHost struct {
 	key    []byte
-	bypass bool
+	bypass *storeBypassError
 }
+
+// storeBypassReason is why a checkout does not go through the store.
+type storeBypassReason int
+
+const (
+	bypassEnv storeBypassReason = iota + 1
+	bypassGitVersion
+	bypassGitBinary
+	bypassGitConfig
+	bypassConfigKey
+	bypassFSMonitor
+	bypassFSProbe
+	bypassMirrorState
+)
+
+func (r storeBypassReason) String() string {
+	switch r {
+	case bypassEnv:
+		return "the environment sets"
+	case bypassGitVersion:
+		return "the git version is unknown"
+	case bypassGitBinary:
+		return "git is not in PATH"
+	case bypassGitConfig:
+		return "git config --list failed"
+	case bypassConfigKey:
+		return "git is configured with"
+	case bypassFSMonitor:
+		return "git is configured with " + fsmonitorKey
+	case bypassFSProbe:
+		return "probing the filesystem failed"
+	case bypassMirrorState:
+		return "reading the mirror failed"
+	}
+
+	return "storeBypassReason(" + strconv.Itoa(int(r)) + ")"
+}
+
+// storeBypassError is why gitStoreKey keeps a checkout out of the store:
+// the reason, what it concerns (a variable, a configuration key, a path)
+// and the underlying error, if any.
+type storeBypassError struct {
+	reason storeBypassReason
+	detail string
+	err    error
+}
+
+func (e *storeBypassError) Error() string {
+	msg := e.reason.String()
+	if e.detail != "" {
+		msg += " " + e.detail
+	}
+
+	if e.err != nil {
+		msg += ": " + e.err.Error()
+	}
+
+	return msg
+}
+
+func (e *storeBypassError) Unwrap() error { return e.err }
 
 // bypassConfig are the configuration keys under which a checkout may
 // depend on more than the key covers (other files, hooks, filters,
@@ -67,7 +129,7 @@ func (d *GitDownloader) host(cachePath string) gitHost {
 
 	for _, name := range []string{"GIT_TEMPLATE_DIR", "GIT_COMMITTER_DATE"} {
 		if _, ok := os.LookupEnv(name); ok {
-			h.bypass = true
+			h.bypass = &storeBypassError{reason: bypassEnv, detail: name}
 
 			return h
 		}
@@ -75,7 +137,7 @@ func (d *GitDownloader) host(cachePath string) gitHost {
 
 	version, found, err := vcsutil.GetVersion(d.process)
 	if err != nil || !found {
-		h.bypass = true
+		h.bypass = &storeBypassError{reason: bypassGitVersion, err: err}
 
 		return h
 	}
@@ -86,7 +148,7 @@ func (d *GitDownloader) host(cachePath string) gitHost {
 
 	bin, err := exec.LookPath("git")
 	if err != nil {
-		h.bypass = true
+		h.bypass = &storeBypassError{reason: bypassGitBinary, err: err}
 
 		return h
 	}
@@ -98,8 +160,12 @@ func (d *GitDownloader) host(cachePath string) gitHost {
 	var output string
 
 	code, err := d.process.Execute(util.Cmd("git", "config", "--list", "--show-origin", "-z"), &output, cachePath)
-	if err != nil || code != 0 {
-		h.bypass = true
+	if err == nil && code != 0 {
+		err = errors.New("exit code " + strconv.Itoa(code) + " in " + cachePath)
+	}
+
+	if err != nil {
+		h.bypass = &storeBypassError{reason: bypassGitConfig, err: err}
 
 		return h
 	}
@@ -123,7 +189,7 @@ func (d *GitDownloader) host(cachePath string) gitHost {
 		}
 
 		if slices.Contains(bypassConfig, key) || slices.ContainsFunc(bypassConfigPrefixes, func(p string) bool { return strings.HasPrefix(key, p) }) {
-			h.bypass = true
+			h.bypass = &storeBypassError{reason: bypassConfigKey, detail: key + " (" + origin + ")"}
 
 			return h
 		}
@@ -132,7 +198,7 @@ func (d *GitDownloader) host(cachePath string) gitHost {
 	}
 
 	if monitored {
-		h.bypass = true
+		h.bypass = &storeBypassError{reason: bypassFSMonitor}
 
 		return h
 	}
@@ -196,22 +262,22 @@ func (d *GitDownloader) storeEligible(p pkg.PackageInterface, path string) bool 
 }
 
 // gitStoreKey is the store id of p's checkout cloned from the mirror at
-// cachePath for url into path, an existing directory; ok is false when
-// the store must not be used.
-func (d *GitDownloader) gitStoreKey(p pkg.PackageInterface, url, cachePath, path string) (id [32]byte, ok bool) {
+// cachePath for url into path, an existing directory, or why the store
+// must not be used.
+func (d *GitDownloader) gitStoreKey(p pkg.PackageInterface, url, cachePath, path string) ([32]byte, *storeBypassError) {
 	h := d.host(cachePath)
-	if h.bypass {
-		return id, false
+	if h.bypass != nil {
+		return [32]byte{}, h.bypass
 	}
 
 	traits, err := probeFSTraits(path)
 	if err != nil {
-		return id, false
+		return [32]byte{}, &storeBypassError{reason: bypassFSProbe, detail: "under " + path, err: err}
 	}
 
 	mirror, err := mirrorState(cachePath)
 	if err != nil {
-		return id, false
+		return [32]byte{}, &storeBypassError{reason: bypassMirrorState, detail: "at " + cachePath, err: err}
 	}
 
 	sourceURL := p.SourceURL()
@@ -237,7 +303,7 @@ func (d *GitDownloader) gitStoreKey(p pkg.PackageInterface, url, cachePath, path
 		k.String(part)
 	}
 
-	return [32]byte(k.Sum(nil)), true
+	return [32]byte(k.Sum(nil)), nil
 }
 
 // probeFSTraits returns what git's clone detects about the filesystem of

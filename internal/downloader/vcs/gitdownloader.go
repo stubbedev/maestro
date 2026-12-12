@@ -161,7 +161,14 @@ func (d *GitDownloader) doInstall(p pkg.PackageInterface, path, url string) erro
 		msg = "Cloning " + d.shortHash(ref) + " from cache"
 
 		if d.storeEligible(p, path) {
-			storeID, useStore = d.gitStoreKey(p, url, cachePath, path)
+			var bypass *storeBypassError
+
+			storeID, bypass = d.gitStoreKey(p, url, cachePath, path)
+			if bypass != nil {
+				d.io.WriteError("    Not using the package store for "+p.Name()+": "+bypass.Error(), true, mio.Debug)
+			}
+
+			useStore = bypass == nil
 		}
 
 		if useStore {

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/maestro/internal/console"
 	mio "github.com/stubbedev/maestro/internal/io"
 	"github.com/stubbedev/maestro/internal/php"
 	"github.com/stubbedev/maestro/internal/store"
@@ -106,9 +107,9 @@ func TestGitIntegration_StoreBackedInstall(t *testing.T) {
 
 	mirror := filepath.Join(cacheDir, "upstream.git") + "/"
 
-	id, ok := d.gitStoreKey(p, "upstream.git", mirror, first)
-	if !ok {
-		t.Fatal("store bypassed")
+	id, bypass := d.gitStoreKey(p, "upstream.git", mirror, first)
+	if bypass != nil {
+		t.Fatalf("store bypassed: %v", bypass)
 	}
 
 	// the key covers the target filesystem's traits (a checkout cloned
@@ -116,8 +117,8 @@ func TestGitIntegration_StoreBackedInstall(t *testing.T) {
 	probe := probeFSTraits
 	probeFSTraits = func(string) (string, error) { return "false false true false", nil }
 
-	if other, ok := d.gitStoreKey(p, "upstream.git", mirror, first); !ok || other == id {
-		t.Errorf("key ignores the filesystem traits: %v %x", ok, other)
+	if other, bypass := d.gitStoreKey(p, "upstream.git", mirror, first); bypass != nil || other == id {
+		t.Errorf("key ignores the filesystem traits: %v %x", bypass, other)
 	}
 
 	probeFSTraits = probe
@@ -240,11 +241,163 @@ func TestGitHostFSMonitor(t *testing.T) {
 
 			d := realGitDownloader(t, bufferIO(t, 0))
 
-			if got := d.host(mirror).bypass; got != c.bypassed {
-				t.Fatalf("bypass %v, want %v", got, c.bypassed)
+			got := d.host(mirror).bypass
+			if (got != nil) != c.bypassed || (got != nil && got.reason != bypassFSMonitor) {
+				t.Fatalf("bypass %v, want bypassed %v by %s", got, c.bypassed, bypassFSMonitor)
 			}
 		})
 	}
+}
+
+func TestGitStoreKeyBypassReasons(t *testing.T) {
+	cases := []struct {
+		name   string
+		setup  func(t *testing.T, d *GitDownloader, mirror, path *string)
+		reason storeBypassReason
+		detail string
+		err    bool
+	}{
+		{
+			name:   "template dir in the environment",
+			setup:  func(t *testing.T, _ *GitDownloader, _, _ *string) { t.Setenv("GIT_TEMPLATE_DIR", t.TempDir()) },
+			reason: bypassEnv,
+			detail: "GIT_TEMPLATE_DIR",
+		},
+		{
+			name:   "committer date in the environment",
+			setup:  func(t *testing.T, _ *GitDownloader, _, _ *string) { t.Setenv("GIT_COMMITTER_DATE", "@0 +0000") },
+			reason: bypassEnv,
+			detail: "GIT_COMMITTER_DATE",
+		},
+		{
+			name: "unrecognized git version",
+			setup: func(t *testing.T, _ *GitDownloader, _, _ *string) {
+				bin := t.TempDir()
+				noError(t, os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\necho not git\n"), 0o755))
+				t.Setenv("PATH", bin)
+			},
+			reason: bypassGitVersion,
+		},
+		{
+			name: "git not in PATH",
+			setup: func(t *testing.T, _ *GitDownloader, _, _ *string) {
+				initGitVersion(t, "2.40.0")
+				t.Setenv("PATH", t.TempDir())
+			},
+			reason: bypassGitBinary,
+			err:    true,
+		},
+		{
+			name: "git config fails",
+			setup: func(t *testing.T, _ *GitDownloader, mirror, _ *string) {
+				*mirror = filepath.Join(t.TempDir(), "missing")
+			},
+			reason: bypassGitConfig,
+			err:    true,
+		},
+		{
+			name:   "hooks path configured",
+			setup:  func(t *testing.T, _ *GitDownloader, _, _ *string) { gitConfigEnv(t, "core.hooksPath", "/hooks") },
+			reason: bypassConfigKey,
+			detail: "core.hookspath (command line:)",
+		},
+		{
+			name: "filter configured",
+			setup: func(t *testing.T, _ *GitDownloader, _, _ *string) {
+				gitConfigEnv(t, "filter.lfs.clean", "git-lfs clean")
+			},
+			reason: bypassConfigKey,
+			detail: "filter.lfs.clean (command line:)",
+		},
+		{
+			name:   "fsmonitor enabled",
+			setup:  func(t *testing.T, _ *GitDownloader, _, _ *string) { gitConfigEnv(t, "core.fsmonitor", "true") },
+			reason: bypassFSMonitor,
+		},
+		{
+			name: "filesystem probe fails",
+			setup: func(t *testing.T, _ *GitDownloader, _, path *string) {
+				*path = filepath.Join(t.TempDir(), "missing")
+			},
+			reason: bypassFSProbe,
+			err:    true,
+		},
+		{
+			name: "mirror unreadable",
+			setup: func(t *testing.T, d *GitDownloader, mirror, _ *string) {
+				_ = d.host(*mirror)
+
+				noError(t, os.Remove(filepath.Join(*mirror, "HEAD")))
+				noError(t, os.Mkdir(filepath.Join(*mirror, "HEAD"), 0o755))
+			},
+			reason: bypassMirrorState,
+			err:    true,
+		},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			gitEnv(t)
+
+			mirror := t.TempDir()
+			git(t, mirror, "init", "-q", "--bare")
+
+			path := t.TempDir()
+			buffer := bufferIO(t, 0)
+			d := realGitDownloader(t, buffer)
+
+			c.setup(t, d, &mirror, &path)
+
+			_, bypass := d.gitStoreKey(sourcePackage("1.0.0.0", "1.0.0", "", "upstream.git"), "upstream.git", mirror, path)
+			if bypass == nil {
+				t.Fatal("store not bypassed")
+			}
+
+			if bypass.reason != c.reason || (c.detail != "" && bypass.detail != c.detail) || (bypass.err != nil) != c.err {
+				t.Fatalf("bypass %#v (%v), want %s %q, error %v", bypass, bypass, c.reason, c.detail, c.err)
+			}
+		})
+	}
+}
+
+func TestGitDownloaderLogsStoreBypass(t *testing.T) {
+	gitEnv(t)
+
+	work := t.TempDir()
+	t.Chdir(work)
+
+	up := newUpstream(t, filepath.Join(work, "upstream.git"))
+
+	st, err := store.Open(filepath.Join(t.TempDir(), "store"), nil)
+	noError(t, err)
+
+	cacheDir := filepath.Join(t.TempDir(), "vcs")
+	p := sourcePackage("1.0.0.0", "1.0.0", up.v1, "upstream.git")
+
+	for i, verbosity := range []int{console.VerbosityVeryVerbose, console.VerbosityDebug} {
+		t.Setenv("GIT_TEMPLATE_DIR", t.TempDir())
+
+		buffer := bufferIO(t, verbosity)
+		d := realGitDownloader(t, buffer, "cache-vcs-dir", cacheDir)
+		d.store = st
+
+		noError(t, run(installSteps(d, p, filepath.Join(work, "vendor"+strconv.Itoa(i), "pkg"))...))
+
+		logged := strings.Contains(php.NormalizeEOL(buffer.Output()), "Not using the package store for dummy/pkg: the environment sets GIT_TEMPLATE_DIR\n")
+		if logged != (verbosity == console.VerbosityDebug) {
+			t.Errorf("verbosity %d: bypass logged %v:\n%s", verbosity, logged, buffer.Output())
+		}
+	}
+}
+
+// gitConfigEnv sets the git configuration key to value through the
+// environment (GIT_CONFIG_COUNT).
+func gitConfigEnv(t *testing.T, key, value string) {
+	t.Helper()
+
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", key)
+	t.Setenv("GIT_CONFIG_VALUE_0", value)
 }
 
 func TestProbeFSTraits(t *testing.T) {
