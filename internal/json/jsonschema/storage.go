@@ -659,7 +659,7 @@ func combineRelativePathWithBasePath(relativePath, basePath string) string {
 
 	dirname := basePath
 	if basePath[len(basePath)-1] != '/' {
-		dirname = php.Dirname(basePath)
+		dirname = php.DirnameOn(basePath, false)
 	}
 	combined := php.RtrimSet(dirname, "/") + "/" + php.LtrimSet(relativePath, "/")
 	collapsed := make([]string, 0, strings.Count(combined, "/")+1)
