@@ -216,13 +216,13 @@ func (c *MultiConstraint) extractBounds() {
 		}
 
 		upper := constraint.UpperBound()
-		cmp := VersionCompare(upper.version, c.upper.version)
-		if cmp == 0 {
+		switch VersionCompare(upper.version, c.upper.version) {
+		case 0:
 			// same version: for upper bounds inclusive is higher (compareTo() assumes lower bounds)
 			if upper.isInclusive == !c.conjunctive {
 				c.upper = upper
 			}
-		} else if cmp == higherUpper {
+		case higherUpper:
 			c.upper = upper
 		}
 	}

@@ -89,7 +89,7 @@ func TestResolveURI(t *testing.T) {
 		{"?r=2", "http://h/a?q=1#g", "http://h/a?r=2"},
 	}
 	for _, c := range cases {
-		if got, _ := resolveURI(c.uri, c.base, true); got != c.want {
+		if got := resolveURI(c.uri, c.base, true); got != c.want {
 			t.Errorf("resolveURI(%q, %q) = %q, want %q", c.uri, c.base, got, c.want)
 		}
 	}

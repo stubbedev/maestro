@@ -100,18 +100,18 @@ type modCaps struct {
 
 // matchModifier matches VersionParser::$modifierRegex,
 // `[._-]?(?:(stable|beta|b|RC|alpha|a|patch|pl|p)((?:[.-]?\d+)*+)?)?([.-]?dev)?`,
-// at pos, case-insensitively when ci is set.
-func matchModifier(s string, pos int, ci bool, c *modCaps, k cont) bool {
-	if byteIn(s, pos, "._-") && modifierBody(s, pos+1, ci, c, k) {
+// at pos, case-insensitively as every regex using it has the i flag.
+func matchModifier(s string, pos int, c *modCaps, k cont) bool {
+	if byteIn(s, pos, "._-") && modifierBody(s, pos+1, c, k) {
 		return true
 	}
 
-	return modifierBody(s, pos, ci, c, k)
+	return modifierBody(s, pos, c, k)
 }
 
-func modifierBody(s string, pos int, ci bool, c *modCaps, k cont) bool {
+func modifierBody(s string, pos int, c *modCaps, k cont) bool {
 	for _, w := range modifierWords {
-		if !litAt(s, pos, w, ci) {
+		if !litAt(s, pos, w, true) {
 			continue
 		}
 		end := pos + len(w)
@@ -129,24 +129,24 @@ func modifierBody(s string, pos int, ci bool, c *modCaps, k cont) bool {
 			}
 		}
 		c.word, c.nums = span{pos, end}, span{end, numsEnd}
-		if modifierDev(s, numsEnd, ci, c, k) {
+		if modifierDev(s, numsEnd, c, k) {
 			return true
 		}
 	}
 	c.word, c.nums = unset, unset
 
-	return modifierDev(s, pos, ci, c, k)
+	return modifierDev(s, pos, c, k)
 }
 
 // modifierDev matches ([.-]?dev)?.
-func modifierDev(s string, pos int, ci bool, c *modCaps, k cont) bool {
-	if byteIn(s, pos, ".-") && litAt(s, pos+1, "dev", ci) {
+func modifierDev(s string, pos int, c *modCaps, k cont) bool {
+	if byteIn(s, pos, ".-") && litAt(s, pos+1, "dev", true) {
 		c.dev = span{pos, pos + 4}
 		if k(pos + 4) {
 			return true
 		}
 	}
-	if litAt(s, pos, "dev", ci) {
+	if litAt(s, pos, "dev", true) {
 		c.dev = span{pos, pos + 3}
 		if k(pos + 3) {
 			return true
@@ -262,7 +262,7 @@ func matchClassical(s string, c *classicalCaps) bool {
 	c.major = span{p, end}
 
 	return optNumbers(s, end, c.minor[:], func(pos int) bool {
-		return matchModifier(s, pos, true, &c.mod, dollar(s))
+		return matchModifier(s, pos, &c.mod, dollar(s))
 	})
 }
 
@@ -323,7 +323,7 @@ func (m *dateMatcher) triples(pos, count int) bool {
 	}
 	m.c.date = span{m.start, pos}
 
-	return matchModifier(m.s, pos, true, &m.c.mod, dollar(m.s))
+	return matchModifier(m.s, pos, &m.c.mod, dollar(m.s))
 }
 
 func (m *dateMatcher) digits(pos, count int) bool {
@@ -551,7 +551,7 @@ func versionRegexNumbers(s string, pos int, c *vrCaps, k cont) bool {
 
 	return optNumbers(s, end, c.num[1:], func(pos int) bool {
 		c.xDev = unset
-		if matchModifier(s, pos, true, &c.mod, func(end int) bool { return buildMetadata(s, end, k) }) {
+		if matchModifier(s, pos, &c.mod, func(end int) bool { return buildMetadata(s, end, k) }) {
 			return true
 		}
 		c.mod = modCaps{unset, unset, unset}
@@ -698,7 +698,7 @@ func matchSimpleDevChars(s string) bool {
 func matchDashModifier(s string) bool {
 	var c modCaps
 	for i := range len(s) {
-		if s[i] == '-' && matchModifier(s, i+1, true, &c, dollar(s)) {
+		if s[i] == '-' && matchModifier(s, i+1, &c, dollar(s)) {
 			return true
 		}
 	}
@@ -724,7 +724,7 @@ func matchStabilityModifier(s string, c *modCaps) bool {
 		return atDollar(s, end)
 	}
 	for start := 0; start <= len(s); start++ {
-		if matchModifier(s, start, true, c, k) {
+		if matchModifier(s, start, c, k) {
 			return true
 		}
 	}

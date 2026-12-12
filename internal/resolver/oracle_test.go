@@ -265,11 +265,7 @@ func solveOracle(t testing.TB, data oracleData, env Environment) oracleResult {
 	}
 
 	result.rules = solver.RuleSetSize()
-	lockPackages, err := transaction.NewLockPackages(false, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, p := range lockPackages {
+	for _, p := range transaction.NewLockPackages(false, false) {
 		result.lock = append(result.lock, p.PrettyName()+" "+p.PrettyVersion()+" "+p.Version())
 	}
 	for _, op := range transaction.Operations() {

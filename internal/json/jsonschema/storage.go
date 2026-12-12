@@ -137,7 +137,7 @@ func (v *Validator) expandRefs(schema any, parentID, parentProperty string, refS
 			if refSeesSiblingID {
 				base = childID
 			}
-			resolved, _ := resolveURI(s, base, true)
+			resolved := resolveURI(s, base, true)
 			if !isAnchorReference(resolved) {
 				resolved = parsePointer(resolved).String()
 			}
@@ -213,7 +213,7 @@ func (v *Validator) registerIdentifiers(o *php.Object, parentID string) string {
 	baseID := baseURIOf(o, parentID)
 
 	if schemaID, ok := findSchemaIDInObject(o); ok && schemaID != "" {
-		resolvedID, _ := resolveURI(schemaID, parentID, true)
+		resolvedID := resolveURI(schemaID, parentID, true)
 		if schemaID[0] != '#' {
 			v.schemas[baseID] = o
 		}
@@ -224,7 +224,7 @@ func (v *Validator) registerIdentifiers(o *php.Object, parentID string) string {
 
 	if anchor, ok := o.Get("$anchor"); ok {
 		if s, ok := anchor.(string); ok {
-			resolved, _ := resolveURI("#"+s, baseID, true)
+			resolved := resolveURI("#"+s, baseID, true)
 			v.anchors[resolved] = o
 		}
 	}
@@ -239,7 +239,7 @@ func baseURIOf(o *php.Object, parentID string) string {
 	if !ok || schemaID == "" || schemaID == parentID {
 		return parentID
 	}
-	resolved, _ := resolveURI(schemaID, parentID, true)
+	resolved := resolveURI(schemaID, parentID, true)
 	base, _, _ := strings.Cut(resolved, "#")
 
 	return base
@@ -402,7 +402,7 @@ func (v *Validator) resolveRefSchema(refSchema any, stack *refFrame) any {
 
 // retrieveURI ports UriRetriever::retrieve($uri) (no base URI).
 func (v *Validator) retrieveURI(uri string) any {
-	resolvedURI, _ := resolveURI(uri, "", false)
+	resolvedURI := resolveURI(uri, "", false)
 	fetchURI := resolvedURI
 	parts := parseURI(resolvedURI)
 	if parts.hasFragment {
@@ -559,8 +559,8 @@ var (
 )
 
 // resolveURI ports UriResolver::resolve; hasBase false is a null base. The
-// second result reports a null return (empty uri and null base).
-func resolveURI(uri, baseURI string, hasBase bool) (string, bool) {
+// null return for an empty uri and a null base is "".
+func resolveURI(uri, baseURI string, hasBase bool) string {
 	// treat non-uri base as local file path
 	if hasBase && !isFilterURL(baseURI) {
 		slashes, _ := schemeSlashes.IsMatch(baseURI)
@@ -571,17 +571,17 @@ func resolveURI(uri, baseURI string, hasBase bool) (string, bool) {
 	}
 
 	if uri == "" && baseURI == "" {
-		return "", !hasBase
+		return ""
 	}
 
 	if strings.HasPrefix(uri, "#") && hasBase {
 		base, _, _ := strings.Cut(baseURI, "#")
-		return base + uri, false
+		return base + uri
 	}
 
 	components := parseURI(uri)
 	if php.Truthy(components.scheme) {
-		return uri, false
+		return uri
 	}
 
 	base := parseURI(baseURI)
@@ -602,7 +602,7 @@ func resolveURI(uri, baseURI string, hasBase bool) (string, bool) {
 
 	base.fragment, base.hasFragment = components.fragment, components.hasFragment
 
-	return base.generate(), false
+	return base.generate()
 }
 
 // isFilterURL approximates filter_var($uri, FILTER_VALIDATE_URL) for the

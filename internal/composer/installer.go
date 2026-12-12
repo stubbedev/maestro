@@ -953,14 +953,8 @@ func (i *Installer) doUpdate(localRepo repository.InstalledRepositoryInterface, 
 
 // lockDataInput is the lock data of the update's lock transaction.
 func (i *Installer) lockDataInput(platformReqs, platformDevReqs, aliases *php.Array) (locker.LockDataInput, error) {
-	packages, err := i.lockTransaction.NewLockPackages(false, i.updateMirrors)
-	if err != nil {
-		return locker.LockDataInput{}, err
-	}
-	devPackages, err := i.lockTransaction.NewLockPackages(true, i.updateMirrors)
-	if err != nil {
-		return locker.LockDataInput{}, err
-	}
+	packages := i.lockTransaction.NewLockPackages(false, i.updateMirrors)
+	devPackages := i.lockTransaction.NewLockPackages(true, i.updateMirrors)
 	platformOverrides, err := i.configArray("platform")
 	if err != nil {
 		return locker.LockDataInput{}, err
@@ -1053,11 +1047,7 @@ func (i *Installer) extractDevPackages(lockTransaction *resolver.LockTransaction
 	}
 	arrayLoader := loader.NewArrayLoader(nil, true)
 	arrayDumper := dumper.ArrayDumper{}
-	lockPackages, err := lockTransaction.NewLockPackages(false, false)
-	if err != nil {
-		return 0, err
-	}
-	for _, p := range lockPackages {
+	for _, p := range lockTransaction.NewLockPackages(false, false) {
 		dumped, err := arrayDumper.Dump(p)
 		if err != nil {
 			return 0, err
@@ -1114,7 +1104,9 @@ func (i *Installer) extractDevPackages(lockTransaction *resolver.LockTransaction
 		return 0, err
 	}
 
-	return 0, lockTransaction.SetNonDevPackages(nonDevLockTransaction)
+	lockTransaction.SetNonDevPackages(nonDevLockTransaction)
+
+	return 0, nil
 }
 
 func (i *Installer) doInstall(localRepo repository.InstalledRepositoryInterface, alreadySolved bool) (int, error) {

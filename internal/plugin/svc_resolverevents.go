@@ -444,10 +444,7 @@ func (r *Runtime) registerTransactions() {
 		})
 	}
 	lockMethod("getNewLockPackages", func(t *resolver.LockTransaction, a args) (any, error) {
-		packages, err := t.NewLockPackages(a.boolean(1), a.boolean(2))
-		if err != nil {
-			return nil, err
-		}
+		packages := t.NewLockPackages(a.boolean(1), a.boolean(2))
 		out := php.NewArrayCap(len(packages))
 		for _, p := range packages {
 			out.Append(r.value(p))
@@ -461,6 +458,8 @@ func (r *Runtime) registerTransactions() {
 			return nil, err
 		}
 
-		return nil, t.SetNonDevPackages(extraction)
+		t.SetNonDevPackages(extraction)
+
+		return nil, nil
 	})
 }

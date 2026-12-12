@@ -114,10 +114,7 @@ func TestLockTransaction_Helpers(t *testing.T) {
 
 	// updating mirrors keeps the present package, with the new source URL
 	// and the dist URL rewritten to the present reference
-	packages, err := transaction.NewLockPackages(false, true)
-	if err != nil {
-		t.Fatal(err)
-	}
+	packages := transaction.NewLockPackages(false, true)
 	if !slices.Equal(packages, []pkg.PackageInterface{dev, present}) {
 		t.Fatalf("lock packages %v", packages)
 	}
@@ -135,13 +132,11 @@ func TestLockTransaction_Helpers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := transaction.SetNonDevPackages(extraction); err != nil {
-		t.Fatal(err)
-	}
-	if nonDev, _ := transaction.NewLockPackages(false, false); !slices.Equal(nonDev, []pkg.PackageInterface{result}) {
+	transaction.SetNonDevPackages(extraction)
+	if nonDev := transaction.NewLockPackages(false, false); !slices.Equal(nonDev, []pkg.PackageInterface{result}) {
 		t.Fatalf("non-dev %v", nonDev)
 	}
-	if devPackages, _ := transaction.NewLockPackages(true, false); !slices.Equal(devPackages, []pkg.PackageInterface{dev}) {
+	if devPackages := transaction.NewLockPackages(true, false); !slices.Equal(devPackages, []pkg.PackageInterface{dev}) {
 		t.Fatalf("dev %v", devPackages)
 	}
 

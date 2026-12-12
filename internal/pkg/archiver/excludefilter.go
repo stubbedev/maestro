@@ -158,9 +158,9 @@ var (
 // defined.
 func NewGitExcludeFilter(sourcePath string) (*GitExcludeFilter, error) {
 	f := &GitExcludeFilter{
-		BaseExcludeFilter: BaseExcludeFilter{sourcePath: sourcePath},
-		excludedDirs:      map[string]bool{},
-		macros:            map[string][]gitAttribute{},
+		sourcePath:   sourcePath,
+		excludedDirs: map[string]bool{},
+		macros:       map[string][]gitAttribute{},
 	}
 
 	path := sourcePath + "/.gitattributes"

@@ -387,7 +387,7 @@ func (v *Validator) validateURI(schema *php.Object, schemaURI string) any {
 	if id, ok := schema.Get("id"); ok && id != nil {
 		base, hasBase = php.ToString(id), true
 	}
-	resolved, _ := resolveURI(schemaURI, base, hasBase)
+	resolved := resolveURI(schemaURI, base, hasBase)
 
 	return v.retrieveURI(resolved)
 }

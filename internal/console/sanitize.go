@@ -133,10 +133,10 @@ func escapeMatch(s string, i int) int {
 	}
 	// ESC followed by any character but a line break or a backslash
 	// escaping a < or >, or by nothing.
-	switch next := s[i+1]; {
-	case next == '\r', next == '\n':
+	switch s[i+1] {
+	case '\r', '\n':
 		return i + 1
-	case next == '\\':
+	case '\\':
 		if plainBackslashAt(s, i+1) {
 			return i + 2
 		}

@@ -890,7 +890,7 @@ func (r *VcsRepository) isRequiredByRoot(branch string) bool {
 		return false
 	}
 
-	required := r.rootRequiredBranches[strings.ToLower(r.packageName)]
+	required := r.rootRequiredBranches[php.Strtolower(r.packageName)]
 	if len(required) == 0 {
 		return false
 	}

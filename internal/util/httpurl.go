@@ -3,7 +3,7 @@
 
 package util
 
-import "strings"
+import "github.com/stubbedev/maestro/internal/php"
 
 // IsHTTPURL reports whether url starts with http:// or https://, ignoring
 // ASCII case.
@@ -12,5 +12,5 @@ func IsHTTPURL(url string) bool {
 }
 
 func hasPrefixFold(s, prefix string) bool {
-	return len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix)
+	return php.Strncasecmp(s, prefix, len(prefix)) == 0
 }

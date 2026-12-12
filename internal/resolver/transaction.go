@@ -488,7 +488,7 @@ func ValidateLocalPaths(p pkg.PackageInterface) error {
 		return nil
 	}
 
-	if strings.ToLower(php.Trim(p.DistType().S)) == "path" {
+	if php.Strtolower(php.Trim(p.DistType().S)) == "path" {
 		return &util.SecurityError{Message: p.PrettyName() + " from " + repo.RepoName() + " has a path dist, which is only allowed in local repositories."}
 	}
 
@@ -568,11 +568,8 @@ func (t *LockTransaction) SetResultPackages(pool *Pool, decisions *Decisions) er
 
 // SetNonDevPackages ports setNonDevPackages: the packages of extraction
 // (solved without dev requirements) are the non-dev ones, the rest dev.
-func (t *LockTransaction) SetNonDevPackages(extractionResult *LockTransaction) error {
-	packages, err := extractionResult.NewLockPackages(false, false)
-	if err != nil {
-		return err
-	}
+func (t *LockTransaction) SetNonDevPackages(extractionResult *LockTransaction) {
+	packages := extractionResult.NewLockPackages(false, false)
 
 	t.revision++
 	t.dev = t.nonDev
@@ -587,15 +584,13 @@ func (t *LockTransaction) SetNonDevPackages(extractionResult *LockTransaction) e
 			}
 		}
 	}
-
-	return nil
 }
 
 // NewLockPackages ports getNewLockPackages: the packages (no aliases) to
 // write to the lock file. With updateMirrors, packages that are not
 // present take the references of the present package of the same name
 // and version.
-func (t *LockTransaction) NewLockPackages(devMode, updateMirrors bool) ([]pkg.PackageInterface, error) {
+func (t *LockTransaction) NewLockPackages(devMode, updateMirrors bool) []pkg.PackageInterface {
 	source := t.nonDev
 	if devMode {
 		source = t.dev
@@ -612,22 +607,19 @@ func (t *LockTransaction) NewLockPackages(devMode, updateMirrors bool) ([]pkg.Pa
 
 		// if we're just updating mirrors we need to reset everything to the same as currently "present" packages' references to keep the lock file as-is
 		if updateMirrors && !t.presentMap.has(p) {
-			var err error
-			if p, err = t.updateMirrorAndUrls(p); err != nil {
-				return nil, err
-			}
+			p = t.updateMirrorAndUrls(p)
 		}
 
 		packages = append(packages, p)
 	}
 
-	return packages, nil
+	return packages
 }
 
 // updateMirrorAndUrls ports updateMirrorAndUrls: the present package of
 // the same name and version, with the new URLs and mirrors, unless the
 // type of source or dist changed.
-func (t *LockTransaction) updateMirrorAndUrls(p pkg.PackageInterface) (pkg.PackageInterface, error) {
+func (t *LockTransaction) updateMirrorAndUrls(p pkg.PackageInterface) pkg.PackageInterface {
 	for _, presentPackage := range t.presentMap.list {
 		if presentPackage == nil {
 			continue
@@ -656,7 +648,7 @@ func (t *LockTransaction) updateMirrorAndUrls(p pkg.PackageInterface) (pkg.Packa
 
 		// if the dist type changed, we only update the source url/mirrors
 		if !nullStringEqual(presentPackage.DistType(), p.DistType()) {
-			return presentPackage, nil
+			return presentPackage
 		}
 
 		if p.DistURL().Valid && presentPackage.DistReference().Valid {
@@ -677,10 +669,10 @@ func (t *LockTransaction) updateMirrorAndUrls(p pkg.PackageInterface) (pkg.Packa
 		}
 		presentPackage.SetDistMirrors(p.DistMirrors())
 
-		return presentPackage, nil
+		return presentPackage
 	}
 
-	return p, nil
+	return p
 }
 
 // isPathDist is $package->getDistType() === 'path'.
