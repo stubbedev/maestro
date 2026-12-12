@@ -796,16 +796,36 @@ Tests must pass on every CI machine, not just the one that recorded them:
   `TestTestdataNamesNoMachine` (`internal/testutil`) fails on a home
   directory or an installed package's path (`/nix/store/...`, Homebrew's)
   in any testdata.
-- Goldens describe no machine's PHP either. The resolver oracle's problem
-  messages read the loaded extensions and php.ini files, so
-  `tools/oracle/resolver/solve.php` takes them from
-  `tools/oracle/resolver/environment.php`, which stands in for
-  `extension_loaded()`, `php_ini_loaded_file()` and
-  `php_ini_scanned_files()` and fails the recording if Composer never
-  calls them. `solve.json` records both lists, and the Go test reports them.
-  Re-record it in the dev container with `just shell`, then
-  `php tools/oracle/resolver/solve.php`. Any PHP that runs the pinned
-  Composer writes the same file, byte for byte.
+- Goldens describe no machine's PHP either. What Composer reads of the
+  PHP and machine running it is pinned in `tools/oracle/environment.php`,
+  whose functions and constants stand in for the ones Composer names
+  unqualified from its namespaces: the loaded extensions and php.ini files
+  of the resolver's problem messages (`extension_loaded()`,
+  `php_ini_loaded_file()`, `php_ini_scanned_files()`), the PHP version
+  `VersionSelector` recommends `ext-` requirements by, `PHP_OS` for
+  `Factory`'s cache directory, and the order `Comparer` lists a directory
+  in (byte order, not the filesystem's). `Factory::useXdg()` looks for
+  `/etc/xdg` through a callable string, which no namespace intercepts, so
+  `tools/oracle/config/factory.php` runs its directory cases with file
+  access confined to the checkout and its scratch directory, where
+  `/etc/xdg` does not exist. A script fails the recording when Composer
+  never read what it pins. The goldens record the pinned values the Go
+  tests need: `solve.json` the extension and php.ini lists, `version.json`
+  the PHP version, `factory.json` `etcXdg`.
+- Where each oracle is recorded (all from the repository root):
+
+  | Recorded in | Oracles (`tools/oracle/...`) | Why |
+  | --- | --- | --- |
+  | the dev container (`just shell`) or the flake's dev shell: both write the same bytes | `advisory`, `autoload`, `classmap/{corpus,files,helpers,random}.php`, `command/help.sh`, `composerrepo`, `config/*`, `console/*` but `descriptor.php`, `http`, `installer`, `json/*`, `phperr`, `plugin`, `pkg/{comparer,pkg,providers,version}.php`, `repository/*`, `resolver/solve.php`, `semver/*`, `spdx`, `util/*` | they read nothing of the PHP running them but what `environment.php` pins |
+  | the flake's dev shell | `php/*` (`funcs`, `values`, `preg_*`), `command/{mbwidth,reltime}.php`, `pkg/{datetime,datetime_abbr,loader}.php`, `console/descriptor.php`, `archiver` | their subject is the PHP build itself, which `flake.lock` pins and the dev image (`php:8.4-cli`) does not: PCRE2 (the image's PHP bundles 10.44, the flake's links 10.48), timelib and mbstring tables, libxml2's serialisation behind the XML descriptor, the bz2 extension (the flake's PHP has none, and the archiver test expects "Can not compress to tar.bz2 format") and the zlib and libzip encoders. They reach it through internal classes (`DOMDocument`, `PharData`, `DateTime`) and the extensions' libraries, which no namespace replaces. `pkg/datetime.php` and `pkg/loader.php` also record the moment they ran, which the Go tests replay. |
+  | the flake's dev shell, with several PHP builds | `platform/generate.sh` | records what the platform probe sees in each build, on purpose |
+  | Docker, one `php:<version>-cli` image per PHP version | `classmap/versions.sh` | each PHP version's tokenizer is the subject |
+  | the flake's dev shell, with the network | `resolver/record.php` (its platform is fixed in `resolver/common.php`), `php/preg_capture.sh` | they download packages and dev dependencies |
+  | the flake's dev shell | `errors/errors.sh` | it runs Composer and maestro; `testutil.NormalizeOracle` replaces the php details of the machine |
+
+  `classmap/generate.php` follows the directory order of the checkout it
+  scans (Symfony Finder in class-map-generator), so its class maps come out
+  in another order from another clone; the Go test does not depend on it.
 - Where Composer follows readdir order, maestro does too
   (`util.ReadDirOrder`). Tests compare such results without depending on
   order, or build fixtures whose order is fixed. The live PHP oracles stay
@@ -826,9 +846,9 @@ on it. The justfile drives it: `just test` (with `MAESTRO_PHP_TESTS=1`;
 arguments go to `go test`, e.g. `just test ./internal/config -run X`),
 `just vet`, `just lint`, `just deadcode`, `just tidy-check`, `just build`,
 `just check` (vet, lint, deadcode, tidy-check, test, build),
-`just test-race`, `just e2e` and `just shell`. Oracles that run Composer's
-PHP from `.ref/` and other tools run in the flake's dev shell
-(`nix develop -c bash -c '...'` from the repo root). CI
+`just test-race`, `just e2e` and `just shell`. Other tools run in the
+flake's dev shell (`nix develop -c bash -c '...'` from the repo root);
+"Where each oracle is recorded" above says where the oracles run. CI
 (`.github/workflows/ci.yml`) runs the tests on Linux and macOS, and on
 Windows in shards.
 

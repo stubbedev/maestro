@@ -74,7 +74,7 @@ func oracleGolden(t testing.TB) *php.Array {
 	return jsonArray(t, string(content))
 }
 
-// oracleEnv is the PHP tools/oracle/resolver/environment.php pins for the
+// oracleEnv is the PHP tools/oracle/environment.php pins for the
 // problem messages of solve.php.
 type oracleEnv struct {
 	extensions []string

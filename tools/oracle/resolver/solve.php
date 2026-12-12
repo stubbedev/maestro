@@ -3,8 +3,8 @@
 // Composer's update resolution (pool building with the optimizer, solving,
 // the lock packages and operations, or the problem output) of the projects
 // recorded by record.php, for a few variants of each, offline. The PHP
-// the problem messages describe is environment.php's, not the one running
-// this script, so any PHP records the same golden.
+// the problem messages describe is tools/oracle/environment.php's, not the
+// one running this script, so any PHP records the same golden.
 //
 // With --bench it instead prints how long creating the pool and solving
 // the base variant take (best of 5 runs), for comparison with the Go
@@ -12,7 +12,7 @@
 //
 // Run: php tools/oracle/resolver/solve.php [--bench]
 require __DIR__.'/common.php';
-require __DIR__.'/environment.php';
+require __DIR__.'/../environment.php';
 
 use Composer\DependencyResolver\DefaultPolicy;
 use Composer\DependencyResolver\PoolOptimizer;
@@ -145,5 +145,5 @@ foreach (PROJECTS as $project) {
         fwrite(STDERR, $project.' '.$variant['name'].": done\n");
     }
 }
-OracleEnvironment::assertRead();
+OracleEnvironment::assertRead('solve.php', OracleEnvironment::EXTENSION_LOADED, OracleEnvironment::PHP_INI_LOADED_FILE, OracleEnvironment::PHP_INI_SCANNED_FILES);
 write_golden(__DIR__.'/../../../internal/resolver/testdata/oracle/solve.json', $golden);

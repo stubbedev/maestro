@@ -3,10 +3,14 @@
 // half of Composer\Factory (getHomeDir, getCacheDir, getDataDir,
 // createConfig, getComposerFile, getLockFile) over generated environments,
 // directory layouts and global config.json/auth.json/COMPOSER_AUTH contents.
-// Paths are recorded relative to a scratch directory, as <BASE>.
+// Paths are recorded relative to a scratch directory, as <BASE>. The
+// directory cases run last, with file access confined to the checkout and
+// that directory, so /etc/xdg is absent whatever the machine has ("etcXdg"
+// records it), and on the OS tools/oracle/environment.php pins.
 //
 // Run: php tools/oracle/config/factory.php
 require dirname(__DIR__, 3).'/.ref/composer/vendor/autoload.php';
+require dirname(__DIR__).'/environment.php';
 
 use Composer\Factory;
 use Composer\IO\NullIO;
@@ -64,8 +68,10 @@ foreach (array_keys(getenv()) as $key) {
     }
 }
 
-$base = sys_get_temp_dir().'/maestro-factory-oracle';
-rrmdir($base);
+$scratch = sys_get_temp_dir().'/maestro-factory-oracle';
+rrmdir($scratch);
+mkdir($scratch, 0777, true);
+$base = $scratch.'/base';
 
 $call = static function (string $method, ...$args) {
     return Closure::bind(static function () use ($method, $args) {
@@ -103,36 +109,23 @@ $envValues = [
 $layouts = ['home', 'home/.composer', 'home/.composer/cache', 'home/.config/composer', 'xdgc/composer', 'chome', 'home/.cache'];
 
 $cases = [];
-$caseNo = 0;
 
-// directories
+// directories: their inputs now, their results once file access is confined
+$dirsInputs = [];
 for ($n = 0; $n < 800; $n++) {
-    rrmdir($base);
-    mkdir($base, 0777, true);
-    foreach (MANAGED_ENV as $var) {
-        Platform::clearEnv($var);
-    }
     $env = [];
     foreach ($envValues as $var => $values) {
         if (chance($var === 'HOME' ? 85 : 25)) {
             $env[$var] = pick($values);
-            Platform::putEnv($var, str_replace('<BASE>', $base, $env[$var]));
         }
     }
     $dirs = [];
     foreach ($layouts as $dir) {
         if (chance(35)) {
             $dirs[] = $dir;
-            @mkdir($base.'/'.$dir, 0777, true);
         }
     }
-    $home = outcome($base, static function () use ($call) { return $call('getHomeDir'); });
-    $case = ['kind' => 'dirs', 'env' => (object) $env, 'dirs' => $dirs, 'home' => $home];
-    $homeArg = isset($home['v']) ? str_replace('<BASE>', $base, $home['v']) : $base.'/fallback';
-    $case['homeArg'] = rel($base, $homeArg);
-    $case['cache'] = outcome($base, static function () use ($call, $homeArg) { return $call('getCacheDir', $homeArg); });
-    $case['data'] = outcome($base, static function () use ($call, $homeArg) { return $call('getDataDir', $homeArg); });
-    $cases[] = $case;
+    $dirsInputs[] = [$env, $dirs];
 }
 
 // createConfig
@@ -234,7 +227,31 @@ foreach (['composer.json', './composer.json', 'foo.json', 'composer.jsonc', 'dir
     $cases[] = ['kind' => 'lockFile', 'file' => $file, 'r' => ['v' => Factory::getLockFile($file)]];
 }
 
-rrmdir($base);
+OracleEnvironment::confine(dirname(__DIR__, 3), $scratch);
+$dirsCases = [];
+foreach ($dirsInputs as [$env, $dirs]) {
+    rrmdir($base);
+    mkdir($base, 0777, true);
+    foreach (MANAGED_ENV as $var) {
+        Platform::clearEnv($var);
+    }
+    foreach ($env as $var => $value) {
+        Platform::putEnv($var, str_replace('<BASE>', $base, $value));
+    }
+    foreach ($dirs as $dir) {
+        @mkdir($base.'/'.$dir, 0777, true);
+    }
+    $home = outcome($base, static function () use ($call) { return $call('getHomeDir'); });
+    $case = ['kind' => 'dirs', 'env' => (object) $env, 'dirs' => $dirs, 'home' => $home];
+    $homeArg = isset($home['v']) ? str_replace('<BASE>', $base, $home['v']) : $base.'/fallback';
+    $case['homeArg'] = rel($base, $homeArg);
+    $case['cache'] = outcome($base, static function () use ($call, $homeArg) { return $call('getCacheDir', $homeArg); });
+    $case['data'] = outcome($base, static function () use ($call, $homeArg) { return $call('getDataDir', $homeArg); });
+    $dirsCases[] = $case;
+}
+$cases = array_merge($dirsCases, $cases);
+
+rrmdir($scratch);
 $out = dirname(__DIR__, 3).'/internal/config/testdata/oracle/factory.json';
-file_put_contents($out, json_encode(['etcXdg' => is_dir('/etc/xdg'), 'cases' => $cases], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+file_put_contents($out, json_encode(['etcXdg' => @is_dir('/etc/xdg'), 'cases' => $cases], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
 echo count($cases), " cases\n";

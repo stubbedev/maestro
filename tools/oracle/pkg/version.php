@@ -5,13 +5,15 @@
 //                (some dev versions with a branch alias)
 //   recommended  VersionSelector::findRecommendedRequireVersion over
 //                versions, branch aliases and ext- names; "php" is the
-//                PHP_MAJOR.MINOR.RELEASE version that ran it
+//                PHP_MAJOR.MINOR.RELEASE version tools/oracle/environment.php
+//                pins, which Composer reads in place of the running PHP's
 //   best         VersionSelector::findBestCandidate (without a platform
 //                repository) over random version sets and stabilities:
 //                the index of the selected package
 //
 // Run: php tools/oracle/pkg/version.php
 require __DIR__.'/common.php';
+require __DIR__.'/../environment.php';
 
 use Composer\Package\AliasPackage;
 use Composer\Package\CompletePackage;
@@ -23,7 +25,7 @@ use Composer\Repository\RepositorySet;
 use Composer\Semver\Constraint\ConstraintInterface;
 
 $parser = new VersionParser();
-$out = ['php' => PHP_MAJOR_VERSION.'.'.PHP_MINOR_VERSION.'.'.PHP_RELEASE_VERSION];
+$out = ['php' => OracleEnvironment::PHP_VERSION];
 
 $constraints = ['^1.0', '^v1.0', '^1.2', '^1.0.0', '^1.2 || ^2.3', '^1.2 || ^2.3 || ^2', '^1.2 || ^2.3.3 || ^2', '^3@dev', '~2', '~2.2', '~2.2.3',
     '~2.0.0', '~2.2.3.1', '>=3.0', '>=v3.0', '>2.2.3', '^0.3 || ^0.4', '*', '2.*', 'v2.*', '2.x', '2.x.x', '2.4.*', '2.4.3.*', 'dev-main',
@@ -67,6 +69,14 @@ foreach (array_merge($versions, ['1.2', 'v1.2.1', '3.1.2-pl2', '3.1.2-patch', '2
     }
 }
 $out['recommended'] = $recommended;
+
+$runningPhp = PHP_MAJOR_VERSION.'.'.PHP_MINOR_VERSION.'.'.PHP_RELEASE_VERSION;
+foreach ([OracleEnvironment::PHP_VERSION => true, $runningPhp => $runningPhp === OracleEnvironment::PHP_VERSION] as $phpVersion => $pinned) {
+    $recommendation = $selector->findRecommendedRequireVersion(new Package('ext-filter', $parser->normalize((string) $phpVersion), (string) $phpVersion));
+    if (($recommendation === '*') !== $pinned) {
+        throw new \LogicException('version.php: VersionSelector recommends '.$recommendation.' for ext-filter '.$phpVersion.'; it did not read the PHP version tools/oracle/environment.php pins');
+    }
+}
 
 class FixedRepositorySet extends RepositorySet
 {
