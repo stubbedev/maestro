@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -317,6 +318,55 @@ func TestRemoteFilesystem_CredentialHeadersAreOnlyKeptOnSameOriginRedirects(t *t
 		if !strings.Contains(sentHeaders[1], "X-Custom: 1") {
 			t.Errorf("%s: redirected request headers %q", name, sentHeaders[1])
 		}
+	}
+}
+
+func TestRemoteFilesystem_RedirectTargetOriginIncludesPort(t *testing.T) {
+	for name, tc := range map[string]struct {
+		location       string
+		expectedOrigin string
+	}{
+		"same origin":  {"/other.json", "example.org:8443"},
+		"other port":   {"https://example.org:9443/other.json", "example.org:9443"},
+		"default port": {"https://example.org/other.json", "example.org"},
+		"other host":   {"https://example.net:8443/other.json", "example.net:8443"},
+	} {
+		var origins []string
+		r := newTestRFS(t, nil, nil, nil)
+		r.getRemoteContents = func(originURL, _ string, _ *php.Array, _ int64) (remoteContents, error) {
+			origins = append(origins, originURL)
+			if len(origins) == 1 {
+				return remoteContents{ok: true, result: "ok", headers: []string{"HTTP/1.1 302 Found", "Location: " + tc.location}}, nil
+			}
+
+			return remoteContents{ok: true, result: "ok", headers: []string{"HTTP/1.1 200 OK"}}, nil
+		}
+
+		if _, err := r.GetContents("example.org:8443", "https://example.org:8443/packages.json", false, nil); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+
+		if want := []string{"example.org:8443", tc.expectedOrigin}; !slices.Equal(origins, want) {
+			t.Errorf("%s: origins %q, want %q", name, origins, want)
+		}
+	}
+}
+
+func TestRemoteFilesystem_IdempotentOptionDoesNotReachTheStreamContext(t *testing.T) {
+	var sent *php.Array
+	r := newTestRFS(t, nil, nil, nil)
+	r.getRemoteContents = func(_, _ string, ctx *php.Array, _ int64) (remoteContents, error) {
+		sent = ctx
+
+		return remoteContents{ok: true, result: "ok", headers: []string{"HTTP/1.1 200 OK"}}, nil
+	}
+
+	if _, err := r.GetContents("example.org", "https://example.org/packages.json", false, php.ArrayOf("idempotent", true)); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok := path(sent, "idempotent"); ok {
+		t.Fatalf("idempotent reached the stream context: %s", jsonOf(t, sent))
 	}
 }
 

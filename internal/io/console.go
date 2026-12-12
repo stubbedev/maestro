@@ -280,23 +280,23 @@ func (c *ConsoleIO) doWrite(messages []string, newline, stderr bool, verbosity V
 
 // Overwrite implements IO.
 func (c *ConsoleIO) Overwrite(message string, newline bool, size int, verbosity Verbosity) {
-	c.doOverwrite(message, newline, size, false, verbosity)
+	c.doOverwrite(Sanitize(message, true), newline, size, false, verbosity)
 }
 
 // OverwriteError implements IO.
 func (c *ConsoleIO) OverwriteError(message string, newline bool, size int, verbosity Verbosity) {
-	c.doOverwrite(message, newline, size, true, verbosity)
+	c.doOverwrite(Sanitize(message, true), newline, size, true, verbosity)
 }
 
 // OverwriteMessages is overwrite() with an array: the messages are joined
 // with "\n" (newline) or "" first.
 func (c *ConsoleIO) OverwriteMessages(messages []string, newline bool, size int, verbosity Verbosity) {
-	c.doOverwrite(joinMessages(messages, newline), newline, size, false, verbosity)
+	c.doOverwrite(joinMessages(SanitizeMessages(messages, true), newline), newline, size, false, verbosity)
 }
 
 // OverwriteErrorMessages is overwriteError() with an array.
 func (c *ConsoleIO) OverwriteErrorMessages(messages []string, newline bool, size int, verbosity Verbosity) {
-	c.doOverwrite(joinMessages(messages, newline), newline, size, true, verbosity)
+	c.doOverwrite(joinMessages(SanitizeMessages(messages, true), newline), newline, size, true, verbosity)
 }
 
 func joinMessages(messages []string, newline bool) string {

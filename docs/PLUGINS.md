@@ -1347,7 +1347,7 @@ names them, under the root maestro sends at boot (`composerRoot`,
 `phperr.Root`): the bundled libraries are Composer's vendor/ files line
 for line; the shim's Composer classes name Composer's line where they call
 plugin code with an `@line N` comment (`@line path:N` for the eval() of an
-already loaded plugin class, "PluginManager.php(303) : eval()'d code"),
+already loaded plugin class, "PluginManager.php(305) : eval()'d code"),
 and keep their own location elsewhere; so does an error PHP raises there
 (ErrorHandler names the `\ErrorException`'s location as Composer's).
 `tools/shimlines` (`just shim-lines`, and `go test ./tools/shimlines`

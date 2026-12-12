@@ -50,13 +50,28 @@ func (*CheckPlatformReqsCommand) PHPClass() string {
 }
 
 // platformReqResult is a row of $results: [name, version, link|null,
-// status, provider].
+// status, provider], the provider kept as the name of the package
+// providing the requirement ("" when it is the requirement itself).
 type platformReqResult struct {
 	platformPackage string
 	version         string
 	link            *pkg.Link
 	status          string
-	provider        string
+	providerName    string
+}
+
+// providedBy is the provider's text, its name escaped.
+func (r platformReqResult) providedBy() string {
+	return "provided by " + console.Escape(r.providerName)
+}
+
+// provider is the $provider markup of the result.
+func (r platformReqResult) provider() string {
+	if r.providerName == "" {
+		return ""
+	}
+
+	return "<comment>" + r.providedBy() + "</comment>"
 }
 
 // Execute ports execute().
@@ -201,21 +216,21 @@ func (c *CheckPlatformReqsCommand) Execute(in console.Input, out console.Output)
 				continue
 			}
 
-			name, provider := require, "<comment>provided by "+candidate.PrettyName()+"</comment>"
+			name, providerName := require, candidate.PrettyName()
 			if candidate.Name() == require {
-				name, provider = candidate.PrettyName(), ""
+				name, providerName = candidate.PrettyName(), ""
 			}
 
 			for _, link := range links {
 				if !link.Constraint().Matches(candidateConstraint) {
-					reqResults = append(reqResults, platformReqResult{name, candidateConstraint.PrettyString(), link, "<error>failed</error>", provider})
+					reqResults = append(reqResults, platformReqResult{name, candidateConstraint.PrettyString(), link, "<error>failed</error>", providerName})
 
 					// skip to next candidate
 					continue candidates
 				}
 			}
 
-			results = append(results, platformReqResult{name, candidateConstraint.PrettyString(), nil, "<info>success</info>", provider})
+			results = append(results, platformReqResult{name, candidateConstraint.PrettyString(), nil, "<info>success</info>", providerName})
 
 			// candidate matched, skip to next requirement
 			matched = true
@@ -257,8 +272,8 @@ func (c *CheckPlatformReqsCommand) printTable(out console.Output, results []plat
 				)
 			}
 			var provider any
-			if r.provider != "" {
-				provider = php.StripTags(r.provider)
+			if r.providerName != "" {
+				provider = php.StripTags(r.provider())
 			}
 			rows.Append(php.ArrayOf(
 				"name", r.platformPackage,
@@ -281,23 +296,23 @@ func (c *CheckPlatformReqsCommand) printTable(out console.Output, results []plat
 	surface := jsonTextFormats.Surface(format)
 	rows := make([]any, 0, len(results))
 	for _, r := range results {
-		provider := r.provider
+		provider := r.provider()
 		if provider != "" && surface == ui.Free {
-			provider = surface.Style(ui.RoleMuted, php.StripTags(provider))
+			provider = surface.Style(ui.RoleMuted, r.providedBy())
 		}
 		var link any
 		description := ""
 		if r.link != nil {
-			link = r.link
+			link = console.Escape(r.link.String())
 			constraint, err := r.link.PrettyConstraint()
 			if err != nil {
 				return err
 			}
-			description = r.link.Source() + " " + r.link.Description() + " " + r.link.Target() + " (" + constraint + ")"
+			description = console.Escape(r.link.Source() + " " + r.link.Description() + " " + r.link.Target() + " (" + constraint + ")")
 		}
 		rows = append(rows, []any{
-			r.platformPackage,
-			r.version,
+			console.Escape(r.platformPackage),
+			console.Escape(r.version),
 			link,
 			description,
 			php.Rtrim(r.status + " " + provider),

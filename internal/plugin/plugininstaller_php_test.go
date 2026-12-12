@@ -11,6 +11,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -31,15 +32,16 @@ import (
 )
 
 // fixtureIM is the InstallationManager mock of PluginInstallerTest:
-// getInstallPath is the fixture directory named after the package.
+// getInstallPath is the fixture directory named after the package, and a
+// package is installed when that directory exists.
 type fixtureIM struct{ dir string }
 
 func (m *fixtureIM) InstallPath(p pkg.PackageInterface) (string, bool, error) {
 	return filepath.Join(m.dir, p.PrettyName()), true, nil
 }
 
-func (*fixtureIM) IsPackageInstalled(repository.InstalledRepositoryInterface, pkg.PackageInterface) (bool, error) {
-	return true, nil
+func (m *fixtureIM) IsPackageInstalled(_ repository.InstalledRepositoryInterface, p pkg.PackageInterface) (bool, error) {
+	return php.IsDir(filepath.Join(m.dir, p.PrettyName())), nil
 }
 
 func (*fixtureIM) Execute(repository.InstalledRepositoryInterface, []operation.Operation, bool, bool, bool) error {
@@ -91,8 +93,8 @@ func setUpPluginInstallerTest(t *testing.T) *pluginInstallerTest {
 func (pt *pluginInstallerTest) loadFixtures() []pkg.PackageInterface {
 	jl := loader.NewJsonLoader(loader.NewArrayLoader(pkg.NewVersionParser(), false))
 	var packages []pkg.PackageInterface
-	for i := 1; i <= 8; i++ {
-		p, err := jl.Load(filepath.Join(pt.fixtures, "plugin-v"+string(rune('0'+i)), "composer.json"))
+	for i := 1; i <= 10; i++ {
+		p, err := jl.Load(filepath.Join(pt.fixtures, "plugin-v"+strconv.Itoa(i), "composer.json"))
 		if err != nil {
 			pt.t.Fatal(err)
 		}
@@ -295,24 +297,40 @@ func TestPluginInstaller_InstallPluginSkipsAutoloadOfDependenciesMissingFromThei
 
 // installedElsewhereIM is the InstallationManager mock of
 // testInstallPluginAutoloadsMissingDependenciesOnceInstallPathIsKnown:
-// the package called name is at realPath from its second lookup on, as if
-// the plugin registered an installer for it.
+// the first check of the package called name is answered by the default
+// installer, later ones as if the plugin registered an installer for it
+// which, like some real ones, only knows the install path (realPath) once
+// isInstalled was called.
 type installedElsewhereIM struct {
 	fixtureIM
-	name     string
-	realPath string
-	calls    int
+	name        string
+	realPath    string
+	calls       int
+	initialized bool
+}
+
+func (m *installedElsewhereIM) IsPackageInstalled(repo repository.InstalledRepositoryInterface, p pkg.PackageInterface) (bool, error) {
+	if p.Name() != m.name {
+		return m.fixtureIM.IsPackageInstalled(repo, p)
+	}
+	m.calls++
+	if m.calls == 1 {
+		return false, nil
+	}
+	m.initialized = true
+
+	return true, nil
 }
 
 func (m *installedElsewhereIM) InstallPath(p pkg.PackageInterface) (string, bool, error) {
-	if p.Name() == m.name {
-		m.calls++
-		if m.calls > 1 {
-			return m.realPath, true, nil
-		}
+	if p.Name() != m.name {
+		return m.fixtureIM.InstallPath(p)
+	}
+	if !m.initialized {
+		return "", false, errors.New("install path requested before isInstalled was called")
 	}
 
-	return m.fixtureIM.InstallPath(p)
+	return m.realPath, true, nil
 }
 
 func TestPluginInstaller_InstallPluginAutoloadsMissingDependenciesOnceInstallPathIsKnown(t *testing.T) {
@@ -344,7 +362,7 @@ func TestPluginInstaller_InstallPluginAutoloadsMissingDependenciesOnceInstallPat
 		t.Errorf("output %q", got)
 	}
 	if im.calls != 2 {
-		t.Errorf("getInstallPath calls = %d, want 2", im.calls)
+		t.Errorf("isPackageInstalled calls = %d, want 2", im.calls)
 	}
 	classes, err := pt.rt.Call("test.classes", php.ListOf("PluginDependencyInstalledElsewhere"))
 	if err != nil {
@@ -484,14 +502,36 @@ func TestPluginInstaller_NonStringClassIsATypeError(t *testing.T) {
 
 			err = pt.pm.RegisterPackage(p, true, false)
 			var pe *PHPException
-			want := "class_exists(): Argument #1 ($class) must be of type string, " + tc.given + " given"
-			if !errors.As(err, &pe) || pe.Class != "TypeError" || pe.Message != want {
-				t.Fatalf("err = %v, want TypeError %q", err, want)
+			want := `The "plugin-v1" plugin failed to load: class_exists(): Argument #1 ($class) must be of type string, ` + tc.given + " given in "
+			if !errors.As(err, &pe) || pe.Class != "RuntimeException" || !strings.HasPrefix(pe.Message, want) {
+				t.Fatalf("err = %v, want RuntimeException %q", err, want)
+			}
+			if pe.Previous == nil || pe.Previous.Class != "TypeError" {
+				t.Errorf("previous %+v, want the TypeError", pe.Previous)
 			}
 			if got := pt.output(); got != "activate v1\n" {
 				t.Errorf("output %q", got)
 			}
 		})
+	}
+}
+
+func TestPluginInstaller_PluginFailingToLoadNamesThePlugin(t *testing.T) {
+	requirePHP(t)
+
+	pt := setUpPluginInstallerTest(t)
+	pt.composerWith()
+
+	err := pt.pm.RegisterPackage(pt.packages[9], false, false)
+	var pe *PHPException
+	if !errors.As(err, &pe) || pe.Class != "RuntimeException" {
+		t.Fatalf("err = %v, want a RuntimeException", err)
+	}
+	if !strings.Contains(pe.Message, `The "plugin-v10" plugin failed to load: `) || !strings.Contains(pe.Message, `"--no-plugins"`) {
+		t.Errorf("message %q", pe.Message)
+	}
+	if pe.Previous == nil || pe.Previous.Class != "Error" {
+		t.Errorf("previous %+v, want the Error", pe.Previous)
 	}
 }
 

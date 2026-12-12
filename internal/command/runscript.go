@@ -185,7 +185,7 @@ func (c *RunScriptCommand) listScripts(out console.Output) (int, error) {
 	c.IO().WriteError("<info>scripts:</info>", true, io.Normal)
 	table := make([]any, 0, len(scripts))
 	for _, s := range scripts {
-		table = append(table, []any{"  " + s.name, s.description})
+		table = append(table, []any{"  " + console.Escape(s.name), console.Escape(s.description)})
 	}
 
 	if err := c.RenderTable(table, out); err != nil {

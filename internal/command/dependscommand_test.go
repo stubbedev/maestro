@@ -289,3 +289,26 @@ vendor2/package2 1.0.0 requires php (^8.2)`, 1},
 		})
 	}
 }
+
+func TestBaseDependencyCommandTest_PackageDataIsEscapedAndSanitized(t *testing.T) {
+	for name, tree := range map[string]bool{"table": false, "tree": true} {
+		t.Run(name, func(t *testing.T) {
+			commandtest.InitTempComposer(t, php.ArrayOf("require", php.ArrayOf("vendor1/package1", "*")), nil, nil, true)
+
+			p := commandtest.GetPackage(t, "vendor1/package1", "dev-\x1B[31m<fg=foo>x")
+			p.SetRequires(pkg.LinksOf(dependsMatchAllLink("vendor1/package1", "vendor1/package2", "^2 || dev-\x1B[31m<fg=foo>y")))
+			dependency := commandtest.GetPackage(t, "vendor1/package2", "2.3.0")
+			commandtest.CreateComposerLock(t, gbPkgs(p, dependency), nil)
+			commandtest.CreateInstalledJSON(t, gbPkgs(p, dependency), nil, true)
+
+			appTester := gbRun(t, gbParams("command", "why", "package", "vendor1/package2", "--tree", tree))
+			if appTester.StatusCode() != 0 {
+				t.Errorf("status %d, want 0", appTester.StatusCode())
+			}
+			output := appTester.Display(true)
+			gbNotContains(t, output, "\x1B")
+			gbContains(t, output, "vendor1/package1 dev-<fg=foo>x")
+			gbContains(t, output, "^2 || dev-<fg=foo>y")
+		})
+	}
+}

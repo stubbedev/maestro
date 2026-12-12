@@ -603,7 +603,7 @@ func (c *UpdateCommand) packagesInteractively(cio io.IO, in console.Input, out c
 	table := console.NewTable(out)
 	table.SetHeaders([]any{"Selected packages"})
 	for _, p := range packages {
-		if err := table.AddRow([]any{p}); err != nil {
+		if err := table.AddRow([]any{console.Escape(io.Sanitize(p, true))}); err != nil {
 			return nil, err
 		}
 	}

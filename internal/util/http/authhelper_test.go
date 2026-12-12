@@ -533,6 +533,21 @@ func TestAuthHelper_PromptAuthIfNeededMultipleGithubDownloads(t *testing.T) {
 	}
 }
 
+func TestAuthHelper_PromptAuthIfNeededReportsWhyGitHubRefusedTheTokenWhenNotInteractive(t *testing.T) {
+	config := newFakeConfig(map[string]any{"github-domains": list("github.com"), "gitlab-domains": list()})
+	fio := newFakeIO()
+	fio.hasAuth = func(o string) bool { return o == "github.com" }
+	h := NewAuthHelper(fio, config)
+	h.newGitHub = func() *GitHub { return NewGitHub(fio, config, &noProcess{}, NewHttpDownloaderMockGetter()) }
+
+	_, err := h.PromptAuthIfNeeded("https://api.github.com/repos/acme/sdk/zipball/abc", "github.com", 403, "HTTP/2 403 ", nil, 1, "{\"message\":\"`acme` forbids access via a personal access token (classic).\",\"status\":\"403\"}")
+
+	want := "Could not authenticate against github.com: Could not fetch https://api.github.com/repos/acme/sdk/zipball/abc: `acme` forbids access via a personal access token (classic)."
+	if te, ok := errors.AsType[*util.TransportError](err); !ok || te.Message != want || te.Code != 401 {
+		t.Fatalf("got %v, want %q", err, want)
+	}
+}
+
 func TestAuthHelper_PromptAuthIfNeededNonInteractive(t *testing.T) {
 	h := NewAuthHelper(newFakeIO(), newFakeConfig(map[string]any{"github-domains": list(), "gitlab-domains": list()}))
 

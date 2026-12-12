@@ -196,14 +196,14 @@ func (h *AuthHelper) PromptAuthIfNeeded(url, origin string, statusCode int, reas
 		}
 
 		if !gitHubUtil.AuthorizeOAuth(origin) {
-			ok := false
-			if h.io.IsInteractive() {
-				var err error
-				if ok, err = gitHubUtil.AuthorizeOAuthInteractively(origin, message); err != nil {
-					return AuthResult{}, err
-				}
+			if !h.io.IsInteractive() {
+				return AuthResult{}, util.NewTransportError("Could not authenticate against "+origin+": "+php.Trim(message), 401)
 			}
 
+			ok, err := gitHubUtil.AuthorizeOAuthInteractively(origin, message)
+			if err != nil {
+				return AuthResult{}, err
+			}
 			if !ok {
 				return AuthResult{}, util.NewTransportError("Could not authenticate against "+origin, 401)
 			}

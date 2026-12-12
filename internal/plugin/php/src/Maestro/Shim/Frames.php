@@ -45,6 +45,7 @@ final class Frames
         'Symfony\\Component\\Console\\Application->doRunCommand' => true,
         'Symfony\\Component\\Console\\Command\\Command->run' => true,
         'Composer\\Installer->run' => true,
+        'Composer\\Installer->doRun' => true,
         'Composer\\Installer->doUpdate' => true,
         'Composer\\Installer->doInstall' => true,
         'Composer\\Plugin\\PluginManager->loadInstalledPlugins' => true,

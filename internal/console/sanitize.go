@@ -10,15 +10,20 @@ import (
 
 // Sanitize removes ANSI escape sequences and control characters from a
 // message (ConsoleIO::sanitize). With allowNewlines, "\n" and "\r\n" are
-// kept; otherwise every character in \x01-\x1A is removed. Invalid UTF-8 is
-// first replaced like mb_convert_encoding($s, 'UTF-8', 'UTF-8').
+// kept; otherwise every C0 control but ESC's own sequences is removed. DEL
+// and the C1 controls are always removed, and a backslash escaping a < or >
+// (OutputFormatter::escape) is never consumed. Invalid UTF-8 is first
+// replaced like mb_convert_encoding($s, 'UTF-8', 'UTF-8').
 //
-// It is a hand-written matcher for the PCRE pattern (in /u mode)
+// It is a hand-written matcher for the PCRE pattern (in /u mode, with P
+// standing for the plain backslash \\(?![<>]))
 //
-//	\x1B\[[\x30-\x3F]*[\x20-\x2F]*[\x40-\x7E]|\x1B\].*?(?:\x1B\\|\x07)|\x1B.|[\x01-\x09\x0B\x0C\x0E-\x1A]|\r(?!\n)
+//	\x1B\[[\x30-\x3F]*[\x20-\x2F]*(?:[\x40-\x5B\x5D-\x7E]|P)|\x1B\].*?(?:\x1BP|\x1B(?=\\)|\x07)|\x1B(?:[^\r\n\\]|P)?
+//	|[\x01-\x09\x0B\x0C\x0E-\x1A\x1C-\x1F\x7F\x{80}-\x{9F}]|\r(?!\n)
 //
-// (the last two branches being [\x01-\x1A] without allowNewlines), whose
-// alternatives are tried in order at each position.
+// (the last two branches being [\x01-\x1A\x1C-\x1F\x7F\x{80}-\x{9F}]
+// without allowNewlines), whose alternatives are tried in order at each
+// position.
 func Sanitize(message string, allowNewlines bool) string {
 	message = ensureValidUTF8(message)
 
@@ -55,46 +60,22 @@ func SanitizeMessages(messages []string, allowNewlines bool) []string {
 	return out
 }
 
+// plainBackslashAt reports whether s[i] is a backslash not followed by a
+// < or >: \\(?![<>]).
+func plainBackslashAt(s string, i int) bool {
+	return i < len(s) && s[i] == '\\' && (i+1 >= len(s) || s[i+1] != '<' && s[i+1] != '>')
+}
+
 // sanitizeMatch returns the end of the match starting at s[i], or -1.
 func sanitizeMatch(s string, i int, allowNewlines bool) int {
 	c := s[i]
 	switch {
 	case c == 0x1B:
-		if i+1 >= len(s) {
-			return -1
-		}
-		switch s[i+1] {
-		case '[':
-			// CSI: parameter bytes, intermediate bytes, final byte. The
-			// classes are disjoint, so greedy matching never backtracks.
-			j := i + 2
-			for j < len(s) && s[j] >= 0x30 && s[j] <= 0x3F {
-				j++
-			}
-			for j < len(s) && s[j] >= 0x20 && s[j] <= 0x2F {
-				j++
-			}
-			if j < len(s) && s[j] >= 0x40 && s[j] <= 0x7E {
-				return j + 1
-			}
-		case ']':
-			// OSC: the shortest run without "\n" up to ESC \ or BEL.
-			for j := i + 2; j < len(s) && s[j] != '\n'; j++ {
-				if s[j] == 0x07 {
-					return j + 1
-				}
-				if s[j] == 0x1B && j+1 < len(s) && s[j+1] == '\\' {
-					return j + 2
-				}
-			}
-		}
-		// ESC followed by any character but a newline.
-		if s[i+1] == '\n' {
-			return -1
-		}
-		_, size := utf8.DecodeRuneInString(s[i+1:])
-
-		return i + 1 + size
+		return escapeMatch(s, i)
+	case c == 0xC2 && i+1 < len(s) && s[i+1] >= 0x80 && s[i+1] <= 0x9F:
+		return i + 2
+	case c == 0x7F, c >= 0x1C && c <= 0x1F:
+		return i + 1
 	case c >= 0x01 && c <= 0x1A:
 		if !allowNewlines {
 			return i + 1
@@ -112,6 +93,59 @@ func sanitizeMatch(s string, i int, allowNewlines bool) int {
 	}
 
 	return -1
+}
+
+// escapeMatch returns the end of the escape sequence starting with the ESC
+// at s[i]; a lone ESC always matches.
+func escapeMatch(s string, i int) int {
+	if i+1 >= len(s) {
+		return i + 1
+	}
+	switch s[i+1] {
+	case '[':
+		// CSI: parameter bytes, intermediate bytes, final byte. The
+		// classes are disjoint, so greedy matching never backtracks.
+		j := i + 2
+		for j < len(s) && s[j] >= 0x30 && s[j] <= 0x3F {
+			j++
+		}
+		for j < len(s) && s[j] >= 0x20 && s[j] <= 0x2F {
+			j++
+		}
+		if j < len(s) && (s[j] >= 0x40 && s[j] <= 0x7E && s[j] != '\\' || plainBackslashAt(s, j)) {
+			return j + 1
+		}
+	case ']':
+		// OSC: the shortest run without "\n" up to BEL, or an ESC before a
+		// backslash, taking the backslash too unless it escapes a < or >.
+		for j := i + 2; j < len(s) && s[j] != '\n'; j++ {
+			if s[j] == 0x07 {
+				return j + 1
+			}
+			if s[j] == 0x1B && j+1 < len(s) && s[j+1] == '\\' {
+				if plainBackslashAt(s, j+1) {
+					return j + 2
+				}
+
+				return j + 1
+			}
+		}
+	}
+	// ESC followed by any character but a line break or a backslash
+	// escaping a < or >, or by nothing.
+	switch next := s[i+1]; {
+	case next == '\r', next == '\n':
+		return i + 1
+	case next == '\\':
+		if plainBackslashAt(s, i+1) {
+			return i + 2
+		}
+
+		return i + 1
+	}
+	_, size := utf8.DecodeRuneInString(s[i+1:])
+
+	return i + 1 + size
 }
 
 // ensureValidUTF8 replaces every maximal invalid subsequence with "?", as

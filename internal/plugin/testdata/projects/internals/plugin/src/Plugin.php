@@ -69,11 +69,11 @@ class Plugin implements PluginInterface, EventSubscriberInterface
         $found = [];
         foreach (debug_backtrace(\DEBUG_BACKTRACE_PROVIDE_OBJECT) as $trace) {
             if (isset($trace['object']) && $trace['object'] instanceof Installer) {
-                $found[] = $trace['object'];
+                $found[spl_object_id($trace['object'])] = $trace['object'];
             }
         }
 
-        return $found;
+        return array_values($found);
     }
 
     public function preUpdate(Event $event): void

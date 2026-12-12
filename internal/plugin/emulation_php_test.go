@@ -244,7 +244,7 @@ func TestInternals_PluginManagerFrames(t *testing.T) {
 	if code, err := p.install(true); err != nil || code != 0 {
 		t.Fatalf("update = %d, %v\n%s", code, err, p.output())
 	}
-	if !strings.Contains(p.output(), `activate frames: Composer\Plugin\PluginManager->addPlugin(3), Composer\Plugin\PluginManager->registerPackage(2), Composer\Installer->doInstall(2), Composer\Installer->doUpdate(2), Composer\Installer->run(0)`+"\n") {
+	if !strings.Contains(p.output(), `activate frames: Composer\Plugin\PluginManager->addPlugin(3), Composer\Plugin\PluginManager->registerPackage(2), Composer\Installer->doInstall(2), Composer\Installer->doUpdate(2), Composer\Installer->doRun(1), Composer\Installer->run(0)`+"\n") {
 		t.Errorf("the frames of activate() during the install:\n%s", p.output())
 	}
 	if code, err := p.install(true); err != nil || code != 0 {

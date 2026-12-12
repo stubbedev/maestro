@@ -452,13 +452,34 @@ func (*BaseCommand) NormalizeRequirements(requirements []string) []pkg.NameVersi
 }
 
 // RenderTable ports renderTable: a compact-style table of rows (each a
-// []any of cells or a *console.TableSeparator).
+// []any of cells or a *console.TableSeparator). The table writes to the
+// output directly, so its string cells are sanitized as ConsoleIO's writes
+// are.
 func (*BaseCommand) RenderTable(rows []any, out console.Output) error {
+	sanitized := make([]any, len(rows))
+	for i, row := range rows {
+		switch cells := row.(type) {
+		case []string:
+			sanitized[i] = io.SanitizeMessages(cells, true)
+		case []any:
+			sanitizedCells := make([]any, len(cells))
+			for j, cell := range cells {
+				if text, ok := cell.(string); ok {
+					cell = io.Sanitize(text, true)
+				}
+				sanitizedCells[j] = cell
+			}
+			sanitized[i] = sanitizedCells
+		default:
+			sanitized[i] = row
+		}
+	}
+
 	renderer := console.NewTable(out)
 	if err := renderer.SetStyle("compact"); err != nil {
 		return err
 	}
-	if err := renderer.SetRows(rows); err != nil {
+	if err := renderer.SetRows(sanitized); err != nil {
 		return err
 	}
 

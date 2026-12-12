@@ -226,6 +226,36 @@ func TestConsoleIO_OverwriteErrorWithoutDecorationWritesNoBackspaces(t *testing.
 	}
 }
 
+func TestConsoleIO_OverwriteSanitizesMessages(t *testing.T) {
+	out := &fakeOutput{verbosity: console.VerbosityNormal}
+	io := NewConsoleIO(&fakeInput{}, out, &fakeHelperSet{})
+	io.Overwrite("Reading \x1B[2Jbranch\x08", true, -1, Normal)
+	io.OverwriteError("Reading \x1B]0;title\x07tag", true, -1, Normal)
+
+	var got []string
+	for _, w := range out.writes {
+		got = append(got, w.message)
+	}
+	if want := []string{"Reading branch", "Reading tag"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("written = %q, want %q", got, want)
+	}
+}
+
+func TestConsoleIO_SanitizeKeepsEscapedMarkupEscaped(t *testing.T) {
+	cases := []struct{ name, input, expected string }{
+		{"ESC before tag chars", "a\x1B<fg=nope\x1B>b\x1B</\x1B>", "a<fg=nope>b</>"},
+		{"CSI before tag chars", "a\x1B[<fg=nope\x1B[1>b", "a<fg=nope1>b"},
+		{"OSC before tag chars", "a\x1B]\x1B<fg=nope\x1B]\x1B>b", "a<fg=nope>b"},
+		{"ST is still removed", "a\x1B]0;title\x1B\\b\x1B\\c", "abc"},
+	}
+	formatter := console.NewOutputFormatter(true)
+	for _, c := range cases {
+		if got := formatter.Format(Sanitize(console.Escape(c.input), true)); got != c.expected {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.expected)
+		}
+	}
+}
+
 func TestConsoleIO_OverwriteErrorChecksTheErrorOutputDecoration(t *testing.T) {
 	// stdout is a decorated terminal but the error output is redirected (not decorated),
 	// so overwriteError must write a plain line and no backspaces to the error output
@@ -395,6 +425,11 @@ func TestConsoleIO_Sanitize(t *testing.T) {
 		{"CSI erase sequences", "Clear\x1B[2J\x1B[K\x1B[1KScreen", true, "ClearScreen"},
 		{"Hyperlink OSC 8", "Click \x1B]8;;https://example.com\x1B\\here\x1B]8;;\x1B\\ for link", true, "Click here for link"},
 		{"Mixed content with complex sequences", "\x1B[1;33mWarning:\x1B[0m File\x1B[31m not\x1B[0m found\n\x1B[2KRetrying...", true, "Warning: File not found\nRetrying..."},
+		{"lone ESC before a line break", "Hello\x1B\n[31mWorld\x1B\r\n[0m", true, "Hello\n[31mWorld\r\n[0m"},
+		{"lone ESC at the end", "Hello\x1B", true, "Hello"},
+		{"remaining C0 controls and DEL", "Hello\x1C\x1D\x1E\x1F\x7FWorld", true, "HelloWorld"},
+		{"C1 controls", "Hello\u009B31mWorld\u0085\u009D", true, "Hello31mWorld"},
+		{"C1 controls (no newlines)", "Hello\u009B31m\x1FWorld\x1B\n", false, "Hello31mWorld"},
 		{"malformed UTF-8 single byte", "Hello\xFFWorld", true, "Hello?World"},
 		{"malformed UTF-8 multiple bytes", "Test\xC3\x28Data", true, "Test?(Data"},
 		{"malformed UTF-8 with ANSI escape", "Line\xFF\x1B[31mColor\xFE", true, "Line?Color?"},
@@ -402,8 +437,6 @@ func TestConsoleIO_Sanitize(t *testing.T) {
 		{"mixed valid and invalid UTF-8", "Hello\xFF世界\xFETest", true, "Hello?世界?Test"},
 		// beyond Composer's provider
 		{"OSC without terminator before newline", "a\x1B]0;t\nb", true, "a0;t\nb"},
-		{"ESC before newline kept", "a\x1B\nb", true, "a\x1B\nb"},
-		{"trailing ESC kept", "a\x1B", true, "a\x1B"},
 		{"ESC multibyte", "a\x1Bé!", true, "a!"},
 	}
 	for _, c := range cases {

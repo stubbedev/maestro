@@ -652,16 +652,28 @@ class Package extends BasePackage
         }
         $this->setSourceReference($reference);
 
-        // only bitbucket, github and gitlab have auto generated dist URLs that easily allow replacing the reference in the dist URL
-        if (
-            $this->getDistUrl() !== null
-            && Preg::isMatch('{^https?://(?:(?:www\.)?bitbucket\.org|(api\.)?github\.com|(?:www\.)?gitlab\.com)/}i', $this->getDistUrl())
-        ) {
+        $distUrl = $this->getDistUrl() !== null ? self::replaceDistUrlReference($this->getDistUrl(), $reference) : null;
+        if ($distUrl !== null) {
             $this->setDistReference($reference);
-            $this->setDistUrl(Preg::replace('{(?<=/|sha=)[a-f0-9]{40}(?=/|$)}i', $reference, $this->getDistUrl()));
-        } elseif ($this->getDistReference()) { // update the dist reference if there was one, but if none was provided ignore it
+            $this->setDistUrl($distUrl);
+        } elseif ($this->getDistReference()) {
             $this->setDistReference($reference);
         }
+    }
+
+    /**
+     * @internal
+     * @param-out int $count
+     */
+    public static function replaceDistUrlReference(string $distUrl, string $reference, ?int &$count = null): ?string
+    {
+        $count = 0;
+
+        if (!Preg::isMatch('{^https?://(?:(?:www\.)?bitbucket\.org|(api\.)?github\.com|(?:www\.)?gitlab\.com|codeberg\.org)/}i', $distUrl)) {
+            return null;
+        }
+
+        return Preg::replace('{(?<=/|sha=)[a-f0-9]{40}(?=/|(?:\.zip)?(?:$|\?))}i', $reference, $distUrl, -1, $count);
     }
 
     public function replaceVersion(string $version, string $prettyVersion): void
@@ -698,7 +710,7 @@ class Package extends BasePackage
      */
     private function convertLinksToMap(array $links, string $source): array
     {
-        trigger_error('Package::'.$source.' must be called with a map of lowercased package name => Link object, got a indexed array, this is deprecated and you should fix your usage.'); // @line 791
+        trigger_error('Package::'.$source.' must be called with a map of lowercased package name => Link object, got a indexed array, this is deprecated and you should fix your usage.'); // @line 807
         $newLinks = [];
         foreach ($links as $link) {
             $newLinks[$link->getTarget()] = $link;

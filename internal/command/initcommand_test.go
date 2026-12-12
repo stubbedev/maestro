@@ -243,6 +243,10 @@ func TestInitCommand_RunCommandInvalid(t *testing.T) {
 			[]console.Param{console.P("--name", "test")},
 		},
 		{
+			"invalid name argument that used to exhaust the backtrack limit", command.ClassInvalidArgument, "The package name php-regex/regex-parser-symfony-Bundle is invalid",
+			[]console.Param{console.P("--name", "php-regex/regex-parser-symfony-Bundle")},
+		},
+		{
 			"invalid author argument", command.ClassInvalidArgument, "",
 			[]console.Param{console.P("--name", "test/pkg"), console.P("--author", "Mr. Test <test>")},
 		},

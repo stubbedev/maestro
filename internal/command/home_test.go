@@ -90,6 +90,14 @@ func TestHomeCommand_HomeCommandWithShowFlag(t *testing.T) {
 			stdout:       "https://example.org/dev\n",
 		},
 		{
+			name:         "A URL which is not a web URL",
+			composerJSON: `{"repositories": []}`,
+			packages:     []string{"vendor/package"},
+			packageURL:   "file:///srv/example",
+			code:         1,
+			stderr:       "<warning>Invalid or missing repository URL for vendor/package</warning>\n",
+		},
+		{
 			name:         "A homepage that is not a URL",
 			composerJSON: `{"repositories": []}`,
 			packages:     []string{"vendor/package"},

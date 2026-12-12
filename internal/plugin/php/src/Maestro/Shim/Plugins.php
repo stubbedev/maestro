@@ -45,59 +45,66 @@ final class Plugins
         $pm = $a['pm'];
         $package = $a['package'];
         $isGlobalPlugin = (bool) $a['isGlobal'];
-        $classLoader = self::registerAutoloads($a['loader'], $a['files']);
 
         $registered = [];
         $composer = Remote::read($pm, PluginManager::class, ['composer'])['composer'];
         $io = Remote::read($pm, PluginManager::class, ['io'])['io'];
         $globally = $isGlobalPlugin || $a['runningInGlobalDir'];
 
-        foreach ($a['classes'] as $class) {
-            // PluginManager.php declares strict_types: class_exists() refuses
-            // an extra.class that is not a string, which this file (written
-            // for PHP 7) would coerce
-            if (!is_string($class)) {
-                throw new \TypeError('class_exists(): Argument #1 ($class) must be of type string, '.self::zvalValueName($class).' given');
-            }
-            if (class_exists($class, false)) {
-                $class = trim($class, '\\');
-                $path = $classLoader->findFile($class);
-                $code = file_get_contents($path);
-                $separatorPos = strrpos($class, '\\');
-                $className = $class;
-                if ($separatorPos) {
-                    $className = substr($class, $separatorPos + 1);
-                }
-                $code = Preg::replace('{^((?:(?:final|readonly)\s+)*(?:\s*))class\s+('.preg_quote($className).')}mi', '$1class $2_composer_tmp'.self::$classCounter, $code, 1);
-                $code = strtr($code, [
-                    '__FILE__' => var_export($path, true),
-                    '__DIR__' => var_export(dirname($path), true),
-                    '__CLASS__' => var_export($class, true),
-                ]);
-                $code = Preg::replace('/^\s*<\?(php)?/i', '', $code, 1);
-                eval($code); // @line src/Composer/Plugin/PluginManager.php:303
-                $class .= '_composer_tmp'.self::$classCounter;
-                self::$classCounter++;
-            }
+        try {
+            $classLoader = self::registerAutoloads($a['loader'], $a['files']);
 
-            if ($a['legacyInstaller']) {
-                if (!is_a($class, 'Composer\Installer\InstallerInterface', true)) {
-                    throw new \RuntimeException('Could not activate plugin "'.$package->getName().'" as "'.$class.'" does not implement Composer\Installer\InstallerInterface');
+            foreach ($a['classes'] as $class) {
+                // PluginManager.php declares strict_types: class_exists() refuses
+                // an extra.class that is not a string, which this file (written
+                // for PHP 7) would coerce
+                if (!is_string($class)) {
+                    throw new \TypeError('class_exists(): Argument #1 ($class) must be of type string, '.self::zvalValueName($class).' given');
                 }
-                $io->writeError('<warning>Loading "'.$package->getName() . '" '.($globally ? '(installed globally) ' : '').'which is a legacy composer-installer built for Composer 1.x, it is likely to cause issues as you are running Composer 2.x.</warning>');
-                $installer = new $class($io, $composer);
-                $composer->getInstallationManager()->addInstaller($installer);
-                $registered[] = $installer;
-            } elseif (class_exists($class)) {
-                if (!is_a($class, 'Composer\Plugin\PluginInterface', true)) {
-                    throw new \RuntimeException('Could not activate plugin "'.$package->getName().'" as "'.$class.'" does not implement Composer\Plugin\PluginInterface');
+                if (class_exists($class, false)) {
+                    $class = trim($class, '\\');
+                    $path = $classLoader->findFile($class);
+                    $code = file_get_contents($path);
+                    $separatorPos = strrpos($class, '\\');
+                    $className = $class;
+                    if ($separatorPos) {
+                        $className = substr($class, $separatorPos + 1);
+                    }
+                    $code = Preg::replace('{^((?:(?:final|readonly)\s+)*(?:\s*))class\s+('.preg_quote($className).')}mi', '$1class $2_composer_tmp'.self::$classCounter, $code, 1);
+                    $code = strtr($code, [
+                        '__FILE__' => var_export($path, true),
+                        '__DIR__' => var_export(dirname($path), true),
+                        '__CLASS__' => var_export($class, true),
+                    ]);
+                    $code = Preg::replace('/^\s*<\?(php)?/i', '', $code, 1);
+                    eval($code); // @line src/Composer/Plugin/PluginManager.php:305
+                    $class .= '_composer_tmp'.self::$classCounter;
+                    self::$classCounter++;
                 }
-                $plugin = new $class();
-                $pm->addPlugin($plugin, $isGlobalPlugin, $package);
-                $registered[] = $plugin;
-            } elseif ($a['failOnMissing']) {
-                throw new \UnexpectedValueException('Plugin '.$package->getName().' could not be initialized, class not found: '.$class);
+
+                if ($a['legacyInstaller']) {
+                    if (!is_a($class, 'Composer\Installer\InstallerInterface', true)) {
+                        throw new \RuntimeException('Could not activate plugin "'.$package->getName().'" as "'.$class.'" does not implement Composer\Installer\InstallerInterface');
+                    }
+                    $io->writeError('<warning>Loading "'.$package->getName() . '" '.($globally ? '(installed globally) ' : '').'which is a legacy composer-installer built for Composer 1.x, it is likely to cause issues as you are running Composer 2.x.</warning>');
+                    $installer = new $class($io, $composer);
+                    $composer->getInstallationManager()->addInstaller($installer);
+                    $registered[] = $installer;
+                } elseif (class_exists($class)) {
+                    if (!is_a($class, 'Composer\Plugin\PluginInterface', true)) {
+                        throw new \RuntimeException('Could not activate plugin "'.$package->getName().'" as "'.$class.'" does not implement Composer\Plugin\PluginInterface');
+                    }
+                    $plugin = new $class();
+                    $pm->addPlugin($plugin, $isGlobalPlugin, $package);
+                    $registered[] = $plugin;
+                } elseif ($a['failOnMissing']) {
+                    throw new \UnexpectedValueException('Plugin '.$package->getName().' could not be initialized, class not found: '.$class);
+                }
             }
+        } catch (\Error $e) {
+            list($file, $line) = Traces::composerLocation($e->getFile(), $e->getLine());
+
+            throw new \RuntimeException('The "'.$package->getName().'" plugin '.($globally ? '(installed globally) ' : '').'failed to load: '.$e->getMessage().' in '.$file.':'.$line.PHP_EOL.'You can run Composer with the "--no-plugins" option to bypass it, for example to update or remove it.', 0, $e);
         }
 
         return ['registered' => $registered];
@@ -124,6 +131,7 @@ final class Plugins
      */
     private static function registerAutoloads(array $loaderData, array $files): ClassLoader
     {
+        \Composer\Repository\FilesystemRepository::primeInstalledVersionsForVendorDir($loaderData['vendorDir']);
         $classLoader = new ClassLoader($loaderData['vendorDir']);
         foreach ($loaderData['psr0'] as $namespace => $path) {
             $classLoader->add($namespace, $path);

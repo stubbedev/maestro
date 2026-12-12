@@ -564,12 +564,12 @@ func (c *ShowCommand) Execute(input console.Input, output console.Output) (int, 
 		}
 		if console.BoolOption(input, "path") {
 			io.Write(single.Name(), false, mio.Normal)
-			path, ok, err := comp.InstallationManager().InstallPath(single)
+			path, ok, err := c.installedPath(single)
 			if err != nil {
 				return 0, err
 			}
 			if ok {
-				tok, _ := strtok(php.RealpathString(path))
+				tok, _ := strtok(path)
 				io.Write(" "+tok, true, mio.Normal)
 			} else {
 				io.Write(" null", true, mio.Normal)
@@ -947,12 +947,12 @@ func (c *ShowCommand) Execute(input console.Input, output console.Output) (int, 
 					packageViewData.Set("description", nullable(cp.Description()))
 				}
 				if writePath {
-					path, ok, err := comp.InstallationManager().InstallPath(p)
+					path, ok, err := c.installedPath(p)
 					if err != nil {
 						return 0, err
 					}
 					if ok {
-						if tok, found := strtok(php.RealpathString(path)); found {
+						if tok, found := strtok(path); found {
 							packageViewData.Set("path", tok)
 						} else {
 							packageViewData.Set("path", false)
@@ -1178,6 +1178,37 @@ func compareReleaseDates(a, b pkg.PackageInterface) int {
 
 // strtok ports strtok($s, "\r\n") for a first call: the first token, or
 // false when s holds only delimiters.
+// installedPath ports getInstalledPath: the real path of the package's
+// install path, the directory of composer.json for the root package, and
+// false for packages without an install path or locked packages which are
+// not installed.
+func (c *ShowCommand) installedPath(p pkg.PackageInterface) (string, bool, error) {
+	if _, isRoot := p.(pkg.RootPackageInterface); isRoot {
+		composerFile, err := composer.GetComposerFile()
+		if err != nil {
+			return "", false, err
+		}
+		real, ok := php.Realpath(composerFile)
+		if !ok {
+			return "", false, nil
+		}
+
+		return php.Dirname(real), true, nil
+	}
+
+	comp, err := c.RequireComposer(nil, nil)
+	if err != nil {
+		return "", false, err
+	}
+	path, ok, err := comp.InstallationManager().InstallPath(p)
+	if err != nil || !ok {
+		return "", false, err
+	}
+	real, ok := php.Realpath(path)
+
+	return real, ok, nil
+}
+
 func strtok(s string) (string, bool) {
 	const delims = "\r\n"
 	s = strings.TrimLeft(s, delims)
@@ -1476,16 +1507,12 @@ func (c *ShowCommand) printMeta(p pkg.CompletePackageInterface, versions *php.Ar
 	io.Write("<info>source</info>   : "+showMirror(p.SourceType(), p.SourceURL(), p.SourceReference()), true, mio.Normal)
 	io.Write("<info>dist</info>     : "+showMirror(p.DistType(), p.DistURL(), p.DistReference()), true, mio.Normal)
 	if isInstalledPackage {
-		comp, err := c.RequireComposer(nil, nil)
-		if err != nil {
-			return err
-		}
-		path, ok, err := comp.InstallationManager().InstallPath(p)
+		path, ok, err := c.installedPath(p)
 		if err != nil {
 			return err
 		}
 		if ok {
-			io.Write("<info>path</info>     : "+php.RealpathString(path), true, mio.Normal)
+			io.Write("<info>path</info>     : "+path, true, mio.Normal)
 		} else {
 			io.Write("<info>path</info>     : null", true, mio.Normal)
 		}
@@ -1723,18 +1750,12 @@ func (c *ShowCommand) printPackageInfoAsJSON(p pkg.CompletePackageInterface, ver
 			return err
 		}
 		if has {
-			comp, err := c.RequireComposer(nil, nil)
-			if err != nil {
-				return err
-			}
-			path, ok, err := comp.InstallationManager().InstallPath(p)
+			path, ok, err := c.installedPath(p)
 			if err != nil {
 				return err
 			}
 			if ok {
-				if real, found := php.Realpath(path); found {
-					j.Set("path", real)
-				}
+				j.Set("path", path)
 			} else {
 				j.Set("path", nil)
 			}
