@@ -355,7 +355,7 @@ tools/shimlines/      checks the shim's `@line` annotations against .ref/compose
 **Vendored set.** This is exactly the phar's runtime dependencies (from
 `.ref/composer/vendor/composer/installed.json`): composer/ca-bundle 1.6.1,
 class-map-generator 1.9.0, metadata-minifier 1.0.1, pcre 2.3.2, semver 3.6.0,
-spdx-licenses 1.6.0, xdebug-handler 3.0.5; justinrainbow/json-schema 6.14.0;
+spdx-licenses 1.6.0, xdebug-handler 3.1.0; justinrainbow/json-schema 6.14.0;
 marc-mabe/php-enum 4.7.2; psr/container 1.1.1; psr/log 1.1.4; react/promise
 3.3.0; seld/jsonlint 1.12.2, phar-utils 1.2.3, signal-handler 2.0.2;
 symfony/console 5.4.55, deprecation-contracts 2.5.4, filesystem 5.4.56,
