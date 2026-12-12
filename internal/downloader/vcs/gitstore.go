@@ -46,24 +46,43 @@ type gitHost struct {
 type storeBypassReason int
 
 const (
-	bypassEnv storeBypassReason = iota + 1
+	bypassNoStore storeBypassReason = iota + 1
+	bypassWindows
+	bypassSingleUseClone
+	bypassDiscardedChanges
+	bypassStashedChanges
+	bypassEnv
 	bypassGitVersion
 	bypassGitBinary
+	bypassGitStat
 	bypassGitConfig
 	bypassConfigKey
 	bypassFSMonitor
 	bypassFSProbe
 	bypassMirrorState
+	bypassHostname
 )
 
 func (r storeBypassReason) String() string {
 	switch r {
+	case bypassNoStore:
+		return "no package store is configured"
+	case bypassWindows:
+		return "checkouts are not stored on Windows"
+	case bypassSingleUseClone:
+		return "the package sets single_use_clone"
+	case bypassDiscardedChanges:
+		return "local changes were discarded at"
+	case bypassStashedChanges:
+		return "local changes were stashed at"
 	case bypassEnv:
 		return "the environment sets"
 	case bypassGitVersion:
 		return "the git version is unknown"
 	case bypassGitBinary:
 		return "git is not in PATH"
+	case bypassGitStat:
+		return "reading the git binary failed at"
 	case bypassGitConfig:
 		return "git config --list failed"
 	case bypassConfigKey:
@@ -74,6 +93,8 @@ func (r storeBypassReason) String() string {
 		return "probing the filesystem failed"
 	case bypassMirrorState:
 		return "reading the mirror failed"
+	case bypassHostname:
+		return "the hostname is unknown"
 	}
 
 	return "storeBypassReason(" + strconv.Itoa(int(r)) + ")"
@@ -153,9 +174,14 @@ func (d *GitDownloader) host(cachePath string) gitHost {
 		return h
 	}
 
-	if info, err := os.Stat(bin); err == nil {
-		parts = append(parts, bin, strconv.FormatInt(info.Size(), 10), strconv.FormatInt(info.ModTime().UnixNano(), 10), info.Mode().String())
+	info, err := statGitBinary(bin)
+	if err != nil {
+		h.bypass = &storeBypassError{reason: bypassGitStat, detail: bin, err: err}
+
+		return h
 	}
+
+	parts = append(parts, bin, strconv.FormatInt(info.Size(), 10), strconv.FormatInt(info.ModTime().UnixNano(), 10), info.Mode().String())
 
 	var output string
 
@@ -215,13 +241,26 @@ func (d *GitDownloader) host(cachePath string) gitHost {
 	slices.Sort(env)
 	parts = append(parts, env...)
 
-	hostname, _ := os.Hostname()
-	parts = append(parts, hostname, strconv.Itoa(os.Getuid()))
+	machine, err := hostname()
+	if err != nil {
+		h.bypass = &storeBypassError{reason: bypassHostname, err: err}
+
+		return h
+	}
+
+	parts = append(parts, machine, strconv.Itoa(os.Getuid()))
 
 	h.key = keyParts(parts)
 
 	return h
 }
+
+// statGitBinary and hostname are os.Stat and os.Hostname, replaced in
+// tests to make them fail.
+var (
+	statGitBinary = os.Stat
+	hostname      = os.Hostname
+)
 
 func gitFalse(value string) bool {
 	switch php.Strtolower(value) {
@@ -247,18 +286,30 @@ func keyParts(parts []string) []byte {
 	return b
 }
 
-// storeEligible reports whether doInstall may take p's checkout at path
-// from the store: a clone from the mirror cache without
+// storeEligibility is why doInstall must not take p's checkout at path from
+// the store, nil when it may: a clone from the mirror cache without
 // single_use_clone, nothing forcing the checkout, not on Windows.
-func (d *GitDownloader) storeEligible(p pkg.PackageInterface, path string) bool {
-	if d.store == nil || util.IsWindows() || php.ToBool(p.TransportOptions().Path("git", "single_use_clone")) {
-		return false
+func (d *GitDownloader) storeEligibility(p pkg.PackageInterface, path string) *storeBypassError {
+	switch {
+	case d.store == nil:
+		return &storeBypassError{reason: bypassNoStore}
+	case util.IsWindows():
+		return &storeBypassError{reason: bypassWindows}
+	case php.ToBool(p.TransportOptions().Path("git", "single_use_clone")):
+		return &storeBypassError{reason: bypassSingleUseClone}
 	}
 
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
-	return !d.hasDiscardedChanges[path] && !d.hasStashedChanges[path]
+	switch {
+	case d.hasDiscardedChanges[path]:
+		return &storeBypassError{reason: bypassDiscardedChanges, detail: path}
+	case d.hasStashedChanges[path]:
+		return &storeBypassError{reason: bypassStashedChanges, detail: path}
+	}
+
+	return nil
 }
 
 // gitStoreKey is the store id of p's checkout cloned from the mirror at

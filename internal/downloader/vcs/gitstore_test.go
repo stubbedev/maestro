@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/maestro/internal/console"
 	mio "github.com/stubbedev/maestro/internal/io"
 	"github.com/stubbedev/maestro/internal/php"
+	"github.com/stubbedev/maestro/internal/pkg"
 	"github.com/stubbedev/maestro/internal/store"
 )
 
@@ -288,6 +289,24 @@ func TestGitStoreKeyBypassReasons(t *testing.T) {
 			err:    true,
 		},
 		{
+			name: "git binary unreadable",
+			setup: func(t *testing.T, _ *GitDownloader, _, _ *string) {
+				replace(t, &statGitBinary, func(name string) (fs.FileInfo, error) {
+					return nil, &fs.PathError{Op: "stat", Path: name, Err: fs.ErrPermission}
+				})
+			},
+			reason: bypassGitStat,
+			err:    true,
+		},
+		{
+			name: "hostname unknown",
+			setup: func(t *testing.T, _ *GitDownloader, _, _ *string) {
+				replace(t, &hostname, func() (string, error) { return "", errors.New("no hostname") })
+			},
+			reason: bypassHostname,
+			err:    true,
+		},
+		{
 			name: "git config fails",
 			setup: func(t *testing.T, _ *GitDownloader, mirror, _ *string) {
 				*mirror = filepath.Join(t.TempDir(), "missing")
@@ -388,6 +407,97 @@ func TestGitDownloaderLogsStoreBypass(t *testing.T) {
 			t.Errorf("verbosity %d: bypass logged %v:\n%s", verbosity, logged, buffer.Output())
 		}
 	}
+}
+
+func TestGitStoreEligibility(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "pkg")
+
+	cases := []struct {
+		name   string
+		setup  func(d *GitDownloader, p *pkg.CompletePackage)
+		reason storeBypassReason
+		detail string
+	}{
+		{
+			name:   "no store",
+			setup:  func(d *GitDownloader, _ *pkg.CompletePackage) { d.store = nil },
+			reason: bypassNoStore,
+		},
+		{
+			name: "single use clone",
+			setup: func(_ *GitDownloader, p *pkg.CompletePackage) {
+				p.SetTransportOptions(php.ArrayOf("git", php.ArrayOf("single_use_clone", true)))
+			},
+			reason: bypassSingleUseClone,
+		},
+		{
+			name:   "discarded changes",
+			setup:  func(d *GitDownloader, _ *pkg.CompletePackage) { d.hasDiscardedChanges[path] = true },
+			reason: bypassDiscardedChanges,
+			detail: path,
+		},
+		{
+			name:   "stashed changes",
+			setup:  func(d *GitDownloader, _ *pkg.CompletePackage) { d.hasStashedChanges[path] = true },
+			reason: bypassStashedChanges,
+			detail: path,
+		},
+	}
+
+	st, err := store.Open(filepath.Join(t.TempDir(), "store"), nil)
+	noError(t, err)
+
+	t.Run("eligible", func(t *testing.T) {
+		d := realGitDownloader(t, bufferIO(t, 0))
+		d.store = st
+
+		if bypass := d.storeEligibility(sourcePackage("1.0.0.0", "1.0.0", "", "upstream.git"), path); bypass != nil {
+			t.Fatalf("bypass %v, want none", bypass)
+		}
+	})
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			d := realGitDownloader(t, bufferIO(t, 0))
+			d.store = st
+			p := sourcePackage("1.0.0.0", "1.0.0", "", "upstream.git")
+
+			c.setup(d, p)
+
+			bypass := d.storeEligibility(p, path)
+			if bypass == nil || bypass.reason != c.reason || bypass.detail != c.detail || bypass.err != nil {
+				t.Fatalf("bypass %#v (%v), want %s %q", bypass, bypass, c.reason, c.detail)
+			}
+		})
+	}
+}
+
+func TestGitDownloaderLogsStoreIneligibility(t *testing.T) {
+	gitEnv(t)
+
+	work := t.TempDir()
+	t.Chdir(work)
+
+	up := newUpstream(t, filepath.Join(work, "upstream.git"))
+
+	buffer := bufferIO(t, console.VerbosityDebug)
+	d := realGitDownloader(t, buffer, "cache-vcs-dir", filepath.Join(t.TempDir(), "vcs"))
+
+	noError(t, run(installSteps(d, sourcePackage("1.0.0.0", "1.0.0", up.v1, "upstream.git"), filepath.Join(work, "vendor", "pkg"))...))
+
+	if out := php.NormalizeEOL(buffer.Output()); !strings.Contains(out, "Not using the package store for dummy/pkg: no package store is configured\n") {
+		t.Errorf("ineligibility not logged:\n%s", out)
+	}
+}
+
+// replace sets *target to value for the duration of the test.
+func replace[T any](t *testing.T, target *T, value T) {
+	t.Helper()
+
+	old := *target
+	*target = value
+
+	t.Cleanup(func() { *target = old })
 }
 
 // gitConfigEnv sets the git configuration key to value through the
