@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/stubbedev/maestro/internal/php"
@@ -135,6 +136,8 @@ func symfonyCopy(originFile, targetFile string) error {
 
 // symfonySymlink is Symfony's Filesystem::symlink($originDir, $targetDir).
 func symfonySymlink(originDir, targetDir string) error {
+	originDir, targetDir = filepath.FromSlash(originDir), filepath.FromSlash(targetDir)
+
 	if err := symfonyMkdir(php.Dirname(targetDir)); err != nil {
 		return err
 	}
