@@ -423,6 +423,15 @@ func (r *Runtime) registerTransactions() {
 
 		return out, nil
 	})
+	r.Handle("transaction.validateLocalPaths", func(v any) (any, error) {
+		a := argsOf("transaction.validateLocalPaths", v)
+		p, err := packageParam(a, 0)
+		if err != nil {
+			return nil, err
+		}
+
+		return nil, resolver.ValidateLocalPaths(p)
+	})
 	lockMethod := func(name string, fn func(t *resolver.LockTransaction, a args) (any, error)) {
 		r.Handle("transaction."+name, func(v any) (any, error) {
 			a := argsOf("transaction."+name, v)

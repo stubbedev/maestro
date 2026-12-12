@@ -11,7 +11,9 @@ import (
 	"github.com/stubbedev/maestro/internal/pkg"
 	"github.com/stubbedev/maestro/internal/pkg/loader"
 	"github.com/stubbedev/maestro/internal/repository"
+	"github.com/stubbedev/maestro/internal/repository/composerrepo"
 	"github.com/stubbedev/maestro/internal/resolver/operation"
+	"github.com/stubbedev/maestro/internal/util"
 )
 
 // Transaction ports Composer\DependencyResolver\Transaction: the
@@ -458,11 +460,74 @@ func NewLockTransaction(pool *Pool, presentMap, unlockable []pkg.PackageInterfac
 	if err := t.SetResultPackages(pool, decisions); err != nil {
 		return nil, err
 	}
+	for _, p := range t.all {
+		if err := ValidateLocalPaths(p); err != nil {
+			return nil, err
+		}
+	}
 	if err := t.init(t.presentMap.appendTo(nil), t.all); err != nil {
 		return nil, err
 	}
 
 	return t, nil
+}
+
+// ValidateLocalPaths ports LockTransaction::validateLocalPaths: local
+// paths are only meant for packages from local repositories, and once in
+// the lock file the package's origin is lost, so those of packages from
+// remote Composer repositories are refused before they are locked.
+func ValidateLocalPaths(p pkg.PackageInterface) error {
+	if _, isAlias := p.(pkg.Alias); isAlias {
+		return nil
+	}
+	repo, ok := p.Repository().(*composerrepo.ComposerRepository)
+	if !ok {
+		return nil
+	}
+	if repoURL, _ := repo.RepoConfig().Get("url"); !util.IsHTTPURL(php.ToString(repoURL)) {
+		return nil
+	}
+
+	if strings.ToLower(php.Trim(p.DistType().S)) == "path" {
+		return &util.SecurityError{Message: p.PrettyName() + " from " + repo.RepoName() + " has a path dist, which is only allowed in local repositories."}
+	}
+
+	type namedURL struct{ field, url string }
+	var urls []namedURL
+	for _, u := range [...]struct {
+		field string
+		url   pkg.NullString
+	}{{"source.url", p.SourceURL()}, {"dist.url", p.DistURL()}} {
+		if u.url.Valid {
+			urls = append(urls, namedURL{u.field, u.url.S})
+		}
+	}
+	for _, m := range [...]struct {
+		field   string
+		mirrors *php.Array
+	}{{"source mirror", p.SourceMirrors()}, {"dist mirror", p.DistMirrors()}} {
+		if m.mirrors == nil {
+			continue
+		}
+		var last any
+		for _, mirror := range m.mirrors.All() {
+			last = nil
+			if a, ok := mirror.(*php.Array); ok {
+				last, _ = a.Get("url")
+			}
+		}
+		if last != nil {
+			urls = append(urls, namedURL{m.field, php.ToString(last)})
+		}
+	}
+	for _, u := range urls {
+		trimmed := php.Trim(u.url)
+		if php.Stripos(trimmed, "file:") == 0 || util.IsLocalPath(trimmed) {
+			return &util.SecurityError{Message: p.PrettyName() + " from " + repo.RepoName() + " has a " + u.field + " pointing to a local path, which is only allowed in local repositories: " + u.url}
+		}
+	}
+
+	return nil
 }
 
 // PresentMap returns the protected $presentMap's packages, in order.
@@ -559,12 +624,9 @@ func (t *LockTransaction) NewLockPackages(devMode, updateMirrors bool) ([]pkg.Pa
 	return packages, nil
 }
 
-var (
-	knownDistURLRegex = php.MustCompile(`{^https?://(?:(?:www\.)?bitbucket\.org|(api\.)?github\.com|(?:www\.)?gitlab\.com)/}i`)
-	distRefRegex      = php.MustCompile(`{(?<=/|sha=)[a-f0-9]{40}(?=/|$)}i`)
-)
-
-// updateMirrorAndUrls ports updateMirrorAndUrls.
+// updateMirrorAndUrls ports updateMirrorAndUrls: the present package of
+// the same name and version, with the new URLs and mirrors, unless the
+// type of source or dist changed.
 func (t *LockTransaction) updateMirrorAndUrls(p pkg.PackageInterface) (pkg.PackageInterface, error) {
 	for _, presentPackage := range t.presentMap.list {
 		if presentPackage == nil {
@@ -578,15 +640,16 @@ func (t *LockTransaction) updateMirrorAndUrls(p pkg.PackageInterface) (pkg.Packa
 			continue
 		}
 
-		if !presentPackage.SourceReference().Valid {
+		present, isPackage := pkg.AsPackage(presentPackage)
+		switch {
+		case !presentPackage.SourceReference().Valid:
+			// dist-only packages keep their locked dist reference, except path repos whose metadata is local and always refreshed
+			if !presentPackage.DistReference().Valid || isPathDist(presentPackage) || isPathDist(p) {
+				continue
+			}
+		case !nullStringEqual(presentPackage.SourceType(), p.SourceType()):
 			continue
-		}
-
-		if !nullStringEqual(presentPackage.SourceType(), p.SourceType()) {
-			continue
-		}
-
-		if present, ok := pkg.AsPackage(presentPackage); ok {
+		case isPackage:
 			present.SetSourceURL(p.SourceURL())
 			present.SetSourceMirrors(p.SourceMirrors())
 		}
@@ -596,18 +659,20 @@ func (t *LockTransaction) updateMirrorAndUrls(p pkg.PackageInterface) (pkg.Packa
 			return presentPackage, nil
 		}
 
-		// update dist url if it is in a known format
 		if p.DistURL().Valid && presentPackage.DistReference().Valid {
-			known, err := knownDistURLRegex.IsMatch(p.DistURL().S)
-			if err != nil {
-				return nil, err
-			}
-			if known {
-				url, _, err := distRefRegex.Replace(p.DistURL().S, presentPackage.DistReference().S, -1)
-				if err != nil {
-					return nil, err
+			if presentPackage.DistReference().S == p.DistReference().S && p.DistReference().Valid {
+				// same archive, so the new url (and checksum) can be used as is
+				presentPackage.SetDistURL(p.DistURL())
+				if isPackage {
+					present.SetDistSha1Checksum(p.DistSha1Checksum())
 				}
-				presentPackage.SetDistURL(pkg.Str(url))
+			} else if newURL, count, ok := pkg.ReplaceDistURLReference(p.DistURL().S, presentPackage.DistReference().S); ok && count > 0 && !nullStringEqual(pkg.Str(newURL), presentPackage.DistURL()) {
+				// update dist url if it is in a known format, if the reference can't be swapped the new url points at the new archive so the locked one is kept
+				presentPackage.SetDistURL(pkg.Str(newURL))
+				if isPackage {
+					// the checksum belonged to the archive at the old url
+					present.SetDistSha1Checksum(pkg.NullString{})
+				}
 			}
 		}
 		presentPackage.SetDistMirrors(p.DistMirrors())
@@ -616,6 +681,13 @@ func (t *LockTransaction) updateMirrorAndUrls(p pkg.PackageInterface) (pkg.Packa
 	}
 
 	return p, nil
+}
+
+// isPathDist is $package->getDistType() === 'path'.
+func isPathDist(p pkg.PackageInterface) bool {
+	distType := p.DistType()
+
+	return distType.Valid && distType.S == "path"
 }
 
 // Aliases ports getAliases: the entries of aliases (root alias arrays

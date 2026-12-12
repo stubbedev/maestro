@@ -852,13 +852,17 @@ func (c *RequireCommand) updateRequirementsAfterResolution(requirementsToUpdate 
 			if err != nil {
 				return 0, err
 			}
+			vendorDir, err := configString(comp.Config(), "vendor-dir")
+			if err != nil {
+				return 0, err
+			}
 			err = locker.UpdateHash(c.json.Path(), func(lockData *php.Array) *php.Array {
 				for k, flag := range stabilityFlags.All() {
 					arraySetNested(lockData, "stability-flags", k.String(), flag)
 				}
 
 				return lockData
-			})
+			}, vendorDir)
 			if err != nil {
 				return 0, err
 			}

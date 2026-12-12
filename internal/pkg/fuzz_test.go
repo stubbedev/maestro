@@ -3,14 +3,13 @@ package pkg_test
 import (
 	"testing"
 
-	"github.com/stubbedev/maestro/internal/php"
 	"github.com/stubbedev/maestro/internal/pkg"
 )
 
 // FuzzIsPlatformPackage checks the hand-written matcher against
 // PlatformRepository::PLATFORM_PACKAGE_REGEX.
 func FuzzIsPlatformPackage(f *testing.F) {
-	re := php.MustCompile(`{^(?:php(?:-64bit|-ipv6|-zts|-debug)?|hhvm|(?:ext|lib)-[a-z0-9](?:[_.-]?[a-z0-9]+)*|composer(?:-(?:plugin|runtime)-api)?)$}iD`)
+	re := pkg.PlatformPackageRegexp
 
 	for _, s := range []string{"php", "PHP-zts", "ext-a.b", "ext-", "lib-a--b", "composer-plugin-api", "hhvm\n", "ext-ſ", "compoſer", "Ext-A_B-c"} {
 		f.Add(s)

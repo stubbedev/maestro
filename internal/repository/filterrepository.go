@@ -78,6 +78,10 @@ func (r *FilterRepository) Repository() RepositoryInterface { return r.repo }
 
 // HasPackage ports FilterRepository::hasPackage.
 func (r *FilterRepository) HasPackage(p pkg.PackageInterface) (bool, error) {
+	if allowed, err := r.isAllowed(p.Name()); err != nil || !allowed {
+		return false, err
+	}
+
 	return r.repo.HasPackage(p)
 }
 

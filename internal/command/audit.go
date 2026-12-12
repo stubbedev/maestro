@@ -54,6 +54,26 @@ Read more at https://getcomposer.org/doc/03-cli.md#audit`)
 // PHPClass implements php.Classer.
 func (*AuditCommand) PHPClass() string { return `Composer\Command\AuditCommand` }
 
+// requiresInstalledPackages reports whether the root package requires (dev
+// requirements included when withDev) a non-platform package it neither
+// provides nor replaces itself, which only an install can satisfy.
+func requiresInstalledPackages(root pkg.RootPackageInterface, withDev bool) bool {
+	requireLists := []pkg.Links{root.Requires()}
+	if withDev {
+		requireLists = append(requireLists, root.DevRequires())
+	}
+	provides, replaces := root.Provides(), root.Replaces()
+	for _, requires := range requireLists {
+		for name := range requires.All() {
+			if !provides.Has(name) && !replaces.Has(name) && !repository.IsPlatformPackage(name) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
 // Execute ports execute().
 func (c *AuditCommand) Execute(in console.Input, _ console.Output) (int, error) {
 	comp, err := c.RequireComposer(nil, nil)
@@ -66,9 +86,12 @@ func (c *AuditCommand) Execute(in console.Input, _ console.Output) (int, error) 
 	}
 
 	if len(packages) == 0 {
-		if comp.Package().Requires().Len() != 0 ||
-			(!console.BoolOption(in, "no-dev") && comp.Package().DevRequires().Len() != 0) {
-			c.IO().WriteError(`No installed packages found. Please run "composer install" before running "audit" or pass "--locked" to audit the lock file.`, true, io.Normal)
+		if requiresInstalledPackages(comp.Package(), !console.BoolOption(in, "no-dev")) {
+			if console.BoolOption(in, "locked") {
+				c.IO().WriteError(`No locked packages found but composer.json has requirements. The lock file is likely outdated, run "composer update" to update it.`, true, io.Normal)
+			} else {
+				c.IO().WriteError(`No installed packages found. Please run "composer install" before running "audit" or pass "--locked" to audit the lock file.`, true, io.Normal)
+			}
 
 			return advisory.StatusFailed, nil
 		}

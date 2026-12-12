@@ -222,6 +222,7 @@ func (c *ReinstallCommand) Execute(in console.Input, out console.Output) (int, e
 
 		generator := comp.AutoloadGenerator()
 		generator.SetClassMapAuthoritative(authoritative)
+		generator.SetRunScripts(true)
 		generator.SetApcu(apcu, apcuPrefix)
 		platformFilter, err := c.PlatformRequirementFilter(in)
 		if err != nil {

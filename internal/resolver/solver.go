@@ -600,7 +600,7 @@ func (s *Solver) runSat() error {
 		}
 
 		var err error
-		if level, err = s.fulfillAllRules(level); err != nil || level == 0 {
+		if level, err = s.fulfillAllRules(level, systemLevel); err != nil || level == 0 {
 			return err
 		}
 
@@ -647,11 +647,12 @@ func (s *Solver) runSat() error {
 }
 
 // fulfillRequestRules is runSat's step 2: it decides the root require and
-// fixed package rules. restart reports that runSat must start over (PHP's
-// continue after the iterator still had rules), stop that it is done
+// fixed package rules. restart reports that runSat must start over, as a
+// backjump may have undone earlier root decisions, stop that it is done
 // (unsolvable).
 func (s *Solver) fulfillRequestRules(level int) (restart, stop bool, newLevel int, err error) {
 	iterator := s.rules.IteratorFor(TypeRequest)
+	backjumped := false
 	for ; iterator.Valid(); iterator.Next() {
 		rule := iterator.Current()
 		if !rule.IsEnabled() {
@@ -691,21 +692,22 @@ func (s *Solver) fulfillRequestRules(level int) (restart, stop bool, newLevel in
 				return false, true, level, err
 			}
 			if level <= oLevel {
+				backjumped = true
+
 				break
 			}
 		}
 	}
 
-	// root requires/fixed packages left
-	iterator.Next()
-
-	return iterator.Valid(), false, level, nil
+	return backjumped, false, level, nil
 }
 
 // fulfillAllRules is runSat's step 3: it decides the rules that are not
 // fulfilled yet and have at least two literals left to choose from. It
-// returns the new level, 0 when the request is unsolvable.
-func (s *Solver) fulfillAllRules(level int) (int, error) {
+// returns the new level, 0 when the request is unsolvable, and stops when
+// a backjump went below systemLevel, as the root requirements need
+// redoing first.
+func (s *Solver) fulfillAllRules(level, systemLevel int) (int, error) {
 	rulesCount := s.rules.Count()
 	pass := 1
 
@@ -764,6 +766,11 @@ func (s *Solver) fulfillAllRules(level int) (int, error) {
 		var err error
 		if level, err = s.selectAndInstall(level, decisionQueue, rule); err != nil || level == 0 {
 			return 0, err
+		}
+
+		// backjumped below the root requirements, redo those first
+		if level < systemLevel {
+			break
 		}
 
 		// something changed, so look at all rules again

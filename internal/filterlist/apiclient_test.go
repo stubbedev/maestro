@@ -38,7 +38,7 @@ func TestFilterListApiClient_PostPurlsSendsPackagesAndListsAsBody(t *testing.T) 
 			"header", php.ListOf("Content-type: application/json"),
 			"timeout", 10,
 			"content", expectedAPIRequestBody,
-		)),
+		), "idempotent", true),
 		Body: filterBody(),
 	}}, true, nil)
 
@@ -100,6 +100,7 @@ func TestFilterListApiClient_PostPurlsSendsRepositoryTransportOptions(t *testing
 					"timeout", 10,
 					"content", expectedAPIRequestBody,
 				),
+				"idempotent", true,
 			),
 			Body: filterBody(),
 		}

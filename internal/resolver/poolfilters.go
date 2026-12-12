@@ -60,12 +60,13 @@ func (f *SecurityAdvisoryPoolFilter) Filter(pool *Pool, repositories []repositor
 	}
 
 	ignoreListForBlocking := advisories.IgnoreListForOperation("block")
+	ignoreSeverityForBlocking := advisories.IgnoreSeverityForOperation("block")
 	ignoreUnreachableUpdate := f.policyConfig.IgnoreUnreachable.Update
 	allAdvisories, err := f.auditor.MatchingAdvisories(repoSet, packagesForAdvisories, true, ignoreUnreachableUpdate)
 	if err != nil {
 		return nil, err
 	}
-	if f.auditor.NeedsCompleteAdvisoryLoad(allAdvisories.Advisories, ignoreListForBlocking) {
+	if f.auditor.NeedsCompleteAdvisoryLoad(allAdvisories.Advisories, ignoreListForBlocking, ignoreSeverityForBlocking) {
 		if allAdvisories, err = f.auditor.MatchingAdvisories(repoSet, packagesForAdvisories, false, ignoreUnreachableUpdate); err != nil {
 			return nil, err
 		}
@@ -78,7 +79,7 @@ func (f *SecurityAdvisoryPoolFilter) Filter(pool *Pool, repositories []repositor
 		}
 	}
 
-	advisoryMap, _ := f.auditor.ProcessAdvisories(allAdvisories.Advisories, ignoreListForBlocking, advisories.IgnoreSeverityForOperation("block"))
+	advisoryMap, _ := f.auditor.ProcessAdvisories(allAdvisories.Advisories, ignoreListForBlocking, ignoreSeverityForBlocking)
 	ignoreAbandonedForBlocking := abandoned.FlatIgnoreForOperation("block")
 
 	var packages []pkg.PackageInterface

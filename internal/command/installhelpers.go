@@ -57,6 +57,16 @@ func configTruthy(cfg *config.Config, key string) (bool, error) {
 	return php.ToBool(v), nil
 }
 
+// configString is (string) $config->get($key).
+func configString(cfg *config.Config, key string) (string, error) {
+	v, err := cfg.Get(key, 0)
+	if err != nil {
+		return "", err
+	}
+
+	return php.ToString(v), nil
+}
+
 // apcuOptions computes the commands' $apcuPrefix and $apcu:
 //
 //	$apcuPrefix = $input->getOption($prefixOption);

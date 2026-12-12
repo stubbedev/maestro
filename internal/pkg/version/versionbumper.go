@@ -165,6 +165,15 @@ func (VersionBumper) BumpRequirement(constraint semver.ConstraintInterface, p pk
 		return prettyConstraint, nil
 	}
 
+	// the installed version and those above it the constraint allows must stay allowed
+	installedOrNewer, err := semver.NewMultiConstraint([]semver.ConstraintInterface{constraint, semver.NewConstraintOp(semver.OpGE, version)}, true)
+	if err != nil {
+		return "", err
+	}
+	if !semver.Intervals.IsSubsetOf(installedOrNewer, newConstraint) {
+		return prettyConstraint, nil
+	}
+
 	return modified, nil
 }
 

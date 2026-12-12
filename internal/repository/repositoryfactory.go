@@ -100,9 +100,13 @@ func ConfigFromString(repository string, allowFilesystem bool, httpDownloader *h
 		}
 		data, _ := decoded.(*php.Array)
 		if data != nil && (nonEmpty(data, "packages") || nonEmpty(data, "includes") || nonEmpty(data, "provider-includes")) {
-			real, _ := php.Realpath(repository) // false concatenates as ""
+			// realpath() does not resolve URLs like file:///path/to/packages.json, which can be used as is
+			url := repository
+			if real, ok := php.Realpath(repository); ok {
+				url = "file://" + strings.ReplaceAll(real, `\`, "/")
+			}
 
-			return php.ArrayOf("type", "composer", "url", "file://"+strings.ReplaceAll(real, `\`, "/")), nil
+			return php.ArrayOf("type", "composer", "url", url), nil
 		}
 		if allowFilesystem {
 			return php.ArrayOf("type", "filesystem", "json", repository), nil

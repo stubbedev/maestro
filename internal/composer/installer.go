@@ -251,8 +251,26 @@ func (i *Installer) Run() (int, error) {
 	}
 
 	// Composer's run() disables PHP's cycle collector (plugin code runs
-	// so), until after the post event
+	// so), until after the post event, and enables it again on every exit
+	// path if it was enabled (as PHP's ini has it before any run)
+	gcEnabled, gcTouched := util.PHPGC()
+	gcWasEnabled := gcEnabled || !gcTouched
 	util.SetPHPGC(false)
+	defer func() {
+		if gcWasEnabled {
+			util.SetPHPGC(true)
+		}
+	}()
+
+	return i.doRun(gcWasEnabled)
+}
+
+// doRun ports doRun: run's work once PHP's cycle collector is off.
+func (i *Installer) doRun(gcWasEnabled bool) (int, error) {
+	if i.runtime != nil {
+		i.runtime.PushFrame(`Composer\Installer->doRun`, i, gcWasEnabled)
+		defer i.runtime.PopFrame()
+	}
 
 	if i.updateAllowList != nil && i.updateMirrors {
 		return 0, &util.RuntimeError{Message: "The installer options updateMirrors and updateAllowList are mutually exclusive."}
@@ -525,7 +543,9 @@ func (i *Installer) Run() (int, error) {
 		}
 	}
 
-	util.SetPHPGC(true)
+	if gcWasEnabled {
+		util.SetPHPGC(true)
+	}
 
 	return i.runAudit(lockedRepository, localRepo)
 }
@@ -809,7 +829,11 @@ func (i *Installer) doUpdate(localRepo repository.InstalledRepositoryInterface, 
 		}
 	}
 
-	exitCode, err := i.extractDevPackages(i.lockTransaction, platformRepo, aliases, policy, lockedRepository)
+	devPolicy, err := i.createPolicy(true, request)
+	if err != nil {
+		return 0, err
+	}
+	exitCode, err := i.extractDevPackages(i.lockTransaction, platformRepo, aliases, devPolicy, lockedRepository)
 	if err != nil || exitCode != 0 {
 		return exitCode, err
 	}

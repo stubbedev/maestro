@@ -571,7 +571,7 @@ func (d *FileDownloader) accept(st *dlState, r *http.Response) (*Promise, string
 	if err := d.self.validateDownloadedFile(p, st.fileName); err != nil {
 		// a broken file from a local source will not get better by
 		// downloading it again
-		if !matchURL(url.processed) {
+		if !util.IsHTTPURL(url.processed) {
 			st.retries = 0
 		} else if st.retries > 0 {
 			st.c.io.WriteError("    <warning>"+err.Error()+", retrying</warning>", true, mio.Normal)
@@ -601,17 +601,6 @@ func (d *FileDownloader) accept(st *dlState, r *http.Response) (*Promise, string
 // the cache. Returning a TransportError makes the file get downloaded
 // again.
 func (d *FileDownloader) validateDownloadedFile(pkg.PackageInterface, string) error { return nil }
-
-// reHTTPURL is Preg::isMatch('{^https?://}i', $url).
-var reHTTPURL = php.MustCompile(`{^https?://}i`)
-
-// matchURL is Preg::isMatch('{^https?://}i', $url), true where the pattern
-// fails to run.
-func matchURL(url string) bool {
-	ok, err := reHTTPURL.IsMatch(url)
-
-	return err != nil || ok
-}
 
 // reject is download()'s $reject closure.
 func (d *FileDownloader) reject(st *dlState, e error) (*Promise, error) {

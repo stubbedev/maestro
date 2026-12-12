@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/maestro/internal/console"
 	"github.com/stubbedev/maestro/internal/php"
 	"github.com/stubbedev/maestro/internal/pkg"
+	"github.com/stubbedev/maestro/internal/util"
 )
 
 // TestReinstallCommand_ReinstallCommand runs caseProvider's cases, with
@@ -122,6 +123,69 @@ func TestReinstallCommand_ReinstallCommand(t *testing.T) {
 			}
 			if code != tt.code {
 				t.Errorf("status %d, want %d", code, tt.code)
+			}
+			if got := php.Trim(appTester.Display(true)); got != tt.expected {
+				t.Errorf("output mismatch\nwant:\n%s\ngot:\n%s", tt.expected, got)
+			}
+		})
+	}
+}
+
+func TestReinstallCommand_ReinstallDispatchesAutoloadDumpEvents(t *testing.T) {
+	const reinstalled = `- Removing root/req (1.0.0)
+  - Installing root/req (1.0.0)`
+	tests := []struct {
+		name     string
+		options  []console.Param
+		expected string
+	}{
+		{
+			name: "scripts run around the autoloader dump",
+			expected: reinstalled + `
+> @putenv COMPOSER_TEST_PRE_AUTOLOAD_DUMP=1
+> @putenv COMPOSER_TEST_POST_AUTOLOAD_DUMP=1`,
+		},
+		{
+			name:     "scripts do not run with --no-scripts",
+			options:  []console.Param{console.P("--no-scripts", true)},
+			expected: reinstalled,
+		},
+		{
+			name:     "scripts do not run with --no-autoloader",
+			options:  []console.Param{console.P("--no-autoloader", true)},
+			expected: reinstalled,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Cleanup(func() {
+				util.ClearEnv("COMPOSER_TEST_PRE_AUTOLOAD_DUMP")
+				util.ClearEnv("COMPOSER_TEST_POST_AUTOLOAD_DUMP")
+				util.ClearEnv("COMPOSER_DEV_MODE")
+			})
+			commandtest.InitTempComposer(t, `{
+				"require": {"root/req": "1.*"},
+				"scripts": {
+					"pre-autoload-dump": "@putenv COMPOSER_TEST_PRE_AUTOLOAD_DUMP=1",
+					"post-autoload-dump": "@putenv COMPOSER_TEST_POST_AUTOLOAD_DUMP=1"
+				}
+			}`, nil, nil, true)
+
+			p := commandtest.GetPackage(t, "root/req", "1.0.0")
+			p.SetType("metapackage")
+			commandtest.CreateComposerLock(t, []pkg.PackageInterface{p}, nil)
+			commandtest.CreateInstalledJSON(t, []pkg.PackageInterface{p}, nil, true)
+
+			appTester := commandtest.GetApplicationTester(t)
+			params := append([]console.Param{
+				console.P("command", "reinstall"),
+				console.P("--no-progress", true),
+				console.P("--no-plugins", true),
+				console.P("packages", []string{"root/req"}),
+			}, tt.options...)
+			code, err := appTester.Run(params, commandtest.Options{})
+			if err != nil || code != 0 {
+				t.Fatalf("status %d, err %v", code, err)
 			}
 			if got := php.Trim(appTester.Display(true)); got != tt.expected {
 				t.Errorf("output mismatch\nwant:\n%s\ngot:\n%s", tt.expected, got)

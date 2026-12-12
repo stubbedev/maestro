@@ -1168,37 +1168,48 @@ func TestAuditor_NeedsCompleteAdvisoryLoad(t *testing.T) {
 	}
 
 	cases := []struct {
-		name       string
-		advisories *advisory.Advisories
-		ignoreList *policy.Reasons
-		expected   bool
+		name              string
+		advisories        *advisory.Advisories
+		ignoreList        *policy.Reasons
+		expected          bool
+		ignoredSeverities *policy.Reasons
 	}{
-		{"no filter or advisories", advisoriesOf(), ignoreListOf(), false},
-		{"packagist filters are IDs so work fine with partial advisories", advisoriesOf(), ignoreListOf(r("PKSA-foo-bar")), false},
+		{"no filter or advisories", advisoriesOf(), ignoreListOf(), false, ignoreListOf()},
+		{"packagist filters are IDs so work fine with partial advisories", advisoriesOf(), ignoreListOf(r("PKSA-foo-bar")), false, ignoreListOf()},
 		{
 			"packagist filters are IDs so work fine with partial advisories/2",
 			advisoriesOf("vendor1/package1", []advisory.Advisory{full("123"), partial("1234")}),
 			ignoreListOf(rr("PKSA-foo-bar", "this is fine \U0001F525")),
 			false,
+			ignoreListOf(),
 		},
-		{"no advisories no need to load any further", advisoriesOf(), ignoreListOf(r("CVE-2025-1234")), false},
-		{"no advisories no need to load any further/2", advisoriesOf("vendor1/package1", []advisory.Advisory{}), ignoreListOf(r("CVE-2025-1234")), false},
+		{"no advisories no need to load any further", advisoriesOf(), ignoreListOf(r("CVE-2025-1234")), false, ignoreListOf()},
+		{"no advisories no need to load any further/2", advisoriesOf("vendor1/package1", []advisory.Advisory{}), ignoreListOf(r("CVE-2025-1234")), false, ignoreListOf()},
 		{
 			"CVE filter or other non-packagist ones might need to fully load for safety if partial advisories are present",
 			advisoriesOf("vendor1/package1", []advisory.Advisory{full("123"), partial("1234")}),
 			ignoreListOf(r("CVE-2025-1234")),
 			true,
+			ignoreListOf(),
 		},
 		{
 			"filter does not trigger load if all advisories are fully loaded",
 			advisoriesOf("vendor1/package1", []advisory.Advisory{full("123")}, "vendor1/package2", []advisory.Advisory{full("1234")}),
 			ignoreListOf(r("CVE-2025-1234")),
 			false,
+			ignoreListOf(),
+		},
+		{
+			"severity filter needs to fully load if partial advisories are present",
+			advisoriesOf("vendor1/package1", []advisory.Advisory{partial("1234")}),
+			ignoreListOf(),
+			true,
+			ignoreListOf(r("low")),
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := (advisory.Auditor{}).NeedsCompleteAdvisoryLoad(tc.advisories, tc.ignoreList); got != tc.expected {
+			if got := (advisory.Auditor{}).NeedsCompleteAdvisoryLoad(tc.advisories, tc.ignoreList, tc.ignoredSeverities); got != tc.expected {
 				t.Errorf("got %v, want %v", got, tc.expected)
 			}
 		})

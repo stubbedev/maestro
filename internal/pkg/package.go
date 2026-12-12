@@ -673,20 +673,35 @@ func (p *Package) SetSourceDistReferences(reference string) {
 	p.need()
 	p.SetSourceReference(Str(reference))
 
-	// only bitbucket, codeberg, github and gitlab have auto generated dist URLs that easily allow replacing the reference in the dist URL
-	distURL := p.DistURL()
-	if distURL.Valid && mustMatch(autoDistURLHost, distURL.S) {
-		p.SetDistReference(Str(reference))
+	if distURL := p.DistURL(); distURL.Valid {
+		if url, _, ok := ReplaceDistURLReference(distURL.S, reference); ok {
+			p.SetDistReference(Str(reference))
+			p.SetDistURL(Str(url))
 
-		url, _, err := distURLSha.Replace(distURL.S, reference, -1)
-		if err != nil {
-			panic(err)
+			return
 		}
-
-		p.SetDistURL(Str(url))
-	} else if ref := p.DistReference(); php.ToBool(ref.Value()) { // update the dist reference if there was one, but if none was provided ignore it
+	}
+	if ref := p.DistReference(); php.ToBool(ref.Value()) { // update the dist reference if there was one, but if none was provided ignore it
 		p.SetDistReference(Str(reference))
 	}
+}
+
+// ReplaceDistURLReference ports Package::replaceDistUrlReference: the dist
+// URL with its commit hashes replaced by reference, and the number of
+// replacements done; ok is false when the URL is not in a format which
+// allows replacing the reference.
+func ReplaceDistURLReference(distURL, reference string) (url string, count int, ok bool) {
+	// only bitbucket, codeberg, github and gitlab have auto generated dist URLs that easily allow replacing the reference in the dist URL
+	if !mustMatch(autoDistURLHost, distURL) {
+		return "", 0, false
+	}
+
+	url, count, err := distURLSha.Replace(distURL, reference, -1)
+	if err != nil {
+		panic(err)
+	}
+
+	return url, count, true
 }
 
 // mustMatch is Preg::isMatch for patterns that cannot fail at run time.

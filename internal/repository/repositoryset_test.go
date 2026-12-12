@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/maestro/internal/php"
@@ -218,6 +219,21 @@ func TestPackageRepository_InvalidDefinition(t *testing.T) {
 	_, err := repo.Packages()
 	if _, ok := errors.AsType[*InvalidRepositoryError](err); !ok {
 		t.Fatal(err)
+	}
+}
+
+func TestRepositoryFactory_ConfigFromStringWithPackagesJsonPathOrFileUrl(t *testing.T) {
+	file := t.TempDir() + "/packages.json"
+	if err := os.WriteFile(file, []byte(`{"packages": {"foo/bar": {"1.0.0": {"name": "foo/bar", "version": "1.0.0"}}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	real, _ := php.Realpath(file)
+	url := "file://" + strings.ReplaceAll(real, `\`, "/")
+
+	for _, repository := range []string{file, url} {
+		if got := must(ConfigFromString(repository, false, nil)); !php.StrictEquals(got, php.ArrayOf("type", "composer", "url", url)) {
+			t.Errorf("%s: %v", repository, got)
+		}
 	}
 }
 
