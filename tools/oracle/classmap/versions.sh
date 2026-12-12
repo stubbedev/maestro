@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Regenerates internal/classmap/testdata/oracle/versions.{bin,golden}: what
 # php_strip_whitespace() and PhpFileParser::findClasses() return for the
-# cases of versions.php under every PHP minor version Composer 2.10 runs on
+# cases of versions.php under every PHP minor version the pinned Composer runs on
 # (7.2 to 8.5), with short_open_tag On and Off. The PHPs are the official
 # php:X.Y-cli Docker images (the latest patch release of each minor
 # version); run from the repository root, with docker, a local php and
