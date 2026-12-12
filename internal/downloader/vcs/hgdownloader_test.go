@@ -56,7 +56,7 @@ func TestHgDownloader_DownloadToRelativePath(t *testing.T) {
 	process := processmock.New()
 	process.Expects([]processmock.Expectation{
 		{Cmd: util.Cmd("hg", "clone", "--", "https://mercurial.dev/l3l0/composer", "modules/foo"), Cwd: dir},
-		{Cmd: util.Cmd("hg", "up", "--", "ref"), Cwd: dir + string(filepath.Separator) + "modules" + string(filepath.Separator) + "foo"},
+		{Cmd: util.Cmd("hg", "up", "--", "ref"), Cwd: util.Realpath(filepath.Join(dir, "modules", "foo"))},
 	}, true, nil)
 
 	noError(t, run(func() (*Promise, error) { return hgDownloader(t, process, nil).Install(p, "modules/foo") }))
