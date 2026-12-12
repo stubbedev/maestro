@@ -44,7 +44,9 @@ type gitHost struct {
 // bypassConfig are the configuration keys under which a checkout may
 // depend on more than the key covers (other files, hooks, filters,
 // templates, a sparse or monitored work tree): the store is not used.
-var bypassConfig = []string{"core.hookspath", "init.templatedir", "core.fsmonitor", "core.sparsecheckout"}
+var bypassConfig = []string{"core.hookspath", "init.templatedir", "core.sparsecheckout"}
+
+const fsmonitorKey = "core.fsmonitor"
 
 // bypassConfigPrefixes are the prefixes of such keys.
 var bypassConfigPrefixes = []string{"include.", "includeif.", "filter."}
@@ -102,6 +104,8 @@ func (d *GitDownloader) host(cachePath string) gitHost {
 		return h
 	}
 
+	monitored := false
+
 	// -z: origin NUL key LF value NUL (key NUL without a value)
 	records := strings.Split(output, "\x00")
 	for i := 0; i+1 < len(records); i += 2 {
@@ -111,8 +115,12 @@ func (d *GitDownloader) host(cachePath string) gitHost {
 			continue
 		}
 
-		key, _, _ := strings.Cut(entry, "\n")
+		key, value, hasValue := strings.Cut(entry, "\n")
 		key = php.Strtolower(key)
+
+		if key == fsmonitorKey {
+			monitored = !hasValue || !gitFalse(value)
+		}
 
 		if slices.Contains(bypassConfig, key) || slices.ContainsFunc(bypassConfigPrefixes, func(p string) bool { return strings.HasPrefix(key, p) }) {
 			h.bypass = true
@@ -121,6 +129,12 @@ func (d *GitDownloader) host(cachePath string) gitHost {
 		}
 
 		parts = append(parts, origin, entry)
+	}
+
+	if monitored {
+		h.bypass = true
+
+		return h
 	}
 
 	var env []string
@@ -141,6 +155,17 @@ func (d *GitDownloader) host(cachePath string) gitHost {
 	h.key = keyParts(parts)
 
 	return h
+}
+
+func gitFalse(value string) bool {
+	switch php.Strtolower(value) {
+	case "", "false", "no", "off":
+		return true
+	}
+
+	n, err := strconv.ParseInt(value, 10, 64)
+
+	return err == nil && n == 0
 }
 
 // keyParts serializes parts unambiguously.

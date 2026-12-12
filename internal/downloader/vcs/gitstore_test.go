@@ -200,6 +200,53 @@ func TestGitIntegration_StoreBackedInstall(t *testing.T) {
 	}
 }
 
+func TestGitHostFSMonitor(t *testing.T) {
+	cases := []struct {
+		name     string
+		global   string
+		env      []string
+		bypassed bool
+	}{
+		{name: "unset"},
+		{name: "env false", env: []string{"false"}},
+		{name: "env zero", env: []string{"0"}},
+		{name: "env empty", env: []string{""}},
+		{name: "env off", env: []string{"OFF"}},
+		{name: "env true", env: []string{"true"}, bypassed: true},
+		{name: "env hook", env: []string{"/usr/bin/fsmonitor-hook"}, bypassed: true},
+		{name: "env last wins off", env: []string{"true", "false"}},
+		{name: "env last wins on", env: []string{"false", "1"}, bypassed: true},
+		{name: "global implicit true", global: "[core]\n\tfsmonitor\n", bypassed: true},
+		{name: "global true env false", global: "[core]\n\tfsmonitor = true\n", env: []string{"false"}},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			gitEnv(t)
+
+			if c.global != "" {
+				writeFile(t, filepath.Join(os.Getenv("HOME"), ".gitconfig"), c.global)
+			}
+
+			t.Setenv("GIT_CONFIG_COUNT", strconv.Itoa(len(c.env)))
+
+			for i, value := range c.env {
+				t.Setenv("GIT_CONFIG_KEY_"+strconv.Itoa(i), "core.fsmonitor")
+				t.Setenv("GIT_CONFIG_VALUE_"+strconv.Itoa(i), value)
+			}
+
+			mirror := t.TempDir()
+			git(t, mirror, "init", "-q", "--bare")
+
+			d := realGitDownloader(t, bufferIO(t, 0))
+
+			if got := d.host(mirror).bypass; got != c.bypassed {
+				t.Fatalf("bypass %v, want %v", got, c.bypassed)
+			}
+		})
+	}
+}
+
 func TestProbeFSTraits(t *testing.T) {
 	gitEnv(t)
 
