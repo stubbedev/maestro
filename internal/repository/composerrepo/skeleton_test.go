@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/maestro/internal/pkg/dumper"
 	"github.com/stubbedev/maestro/internal/repository"
 	"github.com/stubbedev/maestro/internal/util/http"
+	"github.com/stubbedev/maestro/internal/util/http/httpmock"
 )
 
 // Loads that read their files back from the decoded cache build skeleton
@@ -27,7 +28,7 @@ func TestComposerRepository_SkeletonLoads(t *testing.T) {
 
 	load := func(t *testing.T, cfg *config.Config, speculate bool) (dump []string, skeletons int) {
 		t.Helper()
-		downloader, err := http.NewHttpDownloader(io.NewNullIO(), cfg.ForHTTP(), nil, false, http.NewStaticRuntime("8.4.0", "2.10.3"))
+		downloader, err := http.NewHttpDownloader(io.NewNullIO(), cfg.ForHTTP(), nil, false, httpmock.Runtime())
 		if err != nil {
 			t.Fatal(err)
 		}

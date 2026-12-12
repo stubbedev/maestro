@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/maestro/internal/pkg/dumper"
 	"github.com/stubbedev/maestro/internal/repository"
 	"github.com/stubbedev/maestro/internal/util/http"
+	"github.com/stubbedev/maestro/internal/util/http/httpmock"
 )
 
 // TestExpandEach checks expandEach against MetadataMinifier::expand on
@@ -276,7 +277,7 @@ func testSpeculateLoads(t *testing.T, acceptable *php.Array) {
 		for _, warm := range []bool{false, true} {
 			// with TLS set up (the CA checked), as a Loop's: requests are
 			// prefetched
-			downloader, err := http.NewHttpDownloader(io.NewNullIO(), cfg.ForHTTP(), nil, false, http.NewStaticRuntime("8.4.0", "2.10.3"))
+			downloader, err := http.NewHttpDownloader(io.NewNullIO(), cfg.ForHTTP(), nil, false, httpmock.Runtime())
 			if err != nil {
 				t.Fatal(err)
 			}

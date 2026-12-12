@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/maestro/internal/repository"
 	"github.com/stubbedev/maestro/internal/semver"
 	"github.com/stubbedev/maestro/internal/util/http"
+	"github.com/stubbedev/maestro/internal/util/http/httpmock"
 )
 
 var p2Names = []string{"doctrine/orm", "guzzlehttp/guzzle", "laravel/framework", "monolog/monolog", "phpunit/phpunit", "symfony/symfony"}
@@ -87,7 +88,7 @@ func (s *p2Server) takeRequests() []string {
 func realDownloader(t testing.TB, cfg *config.Config) *http.HttpDownloader {
 	t.Helper()
 
-	d, err := http.NewHttpDownloader(io.NewNullIO(), cfg.ForHTTP(), nil, true, http.NewStaticRuntime("8.4.0", "2.10.3"))
+	d, err := http.NewHttpDownloader(io.NewNullIO(), cfg.ForHTTP(), nil, true, httpmock.Runtime())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +226,7 @@ func TestComposerRepository_LoadPackagesRequestsFilesWithTheRootFile(t *testing.
 
 	load := func() {
 		// with TLS set up, as a Loop's: requests are prefetched
-		downloader, err := http.NewHttpDownloader(io.NewNullIO(), cfg.ForHTTP(), nil, false, http.NewStaticRuntime("8.4.0", "2.10.3"))
+		downloader, err := http.NewHttpDownloader(io.NewNullIO(), cfg.ForHTTP(), nil, false, httpmock.Runtime())
 		if err != nil {
 			t.Fatal(err)
 		}

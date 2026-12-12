@@ -26,6 +26,7 @@ import (
 	"github.com/stubbedev/maestro/internal/store"
 	"github.com/stubbedev/maestro/internal/util"
 	"github.com/stubbedev/maestro/internal/util/http"
+	"github.com/stubbedev/maestro/internal/util/http/httpmock"
 )
 
 // Ports tests/Composer/Test/Downloader/ArchiveDownloaderTest.php,
@@ -202,7 +203,7 @@ func newProject(t *testing.T, root string, opts projectOptions) *project {
 		t.Fatal(err)
 	}
 
-	h, err := http.NewHttpDownloader(out, httpConfig{configAdapter{c}}, nil, true, http.NewStaticRuntime("8.4.0", "2.10.3"))
+	h, err := http.NewHttpDownloader(out, httpConfig{configAdapter{c}}, nil, true, httpmock.Runtime())
 	if err != nil {
 		t.Fatal(err)
 	}

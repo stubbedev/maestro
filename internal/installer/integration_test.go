@@ -25,6 +25,7 @@ import (
 	"github.com/stubbedev/maestro/internal/store"
 	"github.com/stubbedev/maestro/internal/util"
 	"github.com/stubbedev/maestro/internal/util/http"
+	"github.com/stubbedev/maestro/internal/util/http/httpmock"
 )
 
 // zipProject is a project installing zip dists served by a test server
@@ -69,7 +70,7 @@ func newZipProject(t *testing.T, handle func()) *zipProject {
 		t.Fatal(err)
 	}
 
-	h, err := http.NewHttpDownloader(out, cfg.ForHTTP(), nil, true, http.NewStaticRuntime("8.4.0", "2.10.3"))
+	h, err := http.NewHttpDownloader(out, cfg.ForHTTP(), nil, true, httpmock.Runtime())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -288,7 +289,7 @@ func TestInstallationManager_NotifyInstalls(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	h, err := http.NewHttpDownloader(out, cfg.ForHTTP(), nil, true, http.NewStaticRuntime("8.4.0", "2.10.3"))
+	h, err := http.NewHttpDownloader(out, cfg.ForHTTP(), nil, true, httpmock.Runtime())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -365,7 +366,7 @@ func TestInstallationManager_NotifyInstallsAsyncForeignIO(t *testing.T) {
 	if err := cfg.Merge(php.ArrayOf("config", php.ArrayOf("secure-http", false)), "test"); err != nil {
 		t.Fatal(err)
 	}
-	h, err := http.NewHttpDownloader(out, cfg.ForHTTP(), nil, true, http.NewStaticRuntime("8.4.0", "2.10.3"))
+	h, err := http.NewHttpDownloader(out, cfg.ForHTTP(), nil, true, httpmock.Runtime())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +417,7 @@ func TestInstallationManager_NotifyInstallsAsyncByVerbosity(t *testing.T) {
 		if err := cfg.Merge(php.ArrayOf("config", php.ArrayOf("secure-http", false)), "test"); err != nil {
 			t.Fatal(err)
 		}
-		h, err := http.NewHttpDownloader(out, cfg.ForHTTP(), nil, true, http.NewStaticRuntime("8.4.0", "2.10.3"))
+		h, err := http.NewHttpDownloader(out, cfg.ForHTTP(), nil, true, httpmock.Runtime())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -471,7 +472,7 @@ func TestInstallationManager_ExecuteFailureLeavesProgressLine(t *testing.T) {
 	out := console.NewBufferedOutput(console.VerbosityNormal, false, nil)
 	cio := mio.NewConsoleIO(in, out, console.NewHelperSet())
 
-	h, err := http.NewHttpDownloader(cio, config.New(false, "").ForHTTP(), nil, true, http.NewStaticRuntime("8.4.0", "2.10.3"))
+	h, err := http.NewHttpDownloader(cio, config.New(false, "").ForHTTP(), nil, true, httpmock.Runtime())
 	if err != nil {
 		t.Fatal(err)
 	}
