@@ -36,6 +36,7 @@
         clone composer/spdx-licenses "$(locked composer/spdx-licenses)" spdx-licenses
         clone composer/metadata-minifier "$(locked composer/metadata-minifier)" metadata-minifier
         clone Seldaek/jsonlint "$(locked seld/jsonlint)" jsonlint
+        clone symfony/console "$(locked symfony/console)" symfony-console
         [ -d .ref/composer/vendor ] || (cd .ref/composer && composer install --no-dev --no-scripts -q)
       '';
     };

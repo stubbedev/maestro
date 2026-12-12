@@ -214,6 +214,7 @@ at the pinned release:
 | `.ref/spdx-licenses` | composer/spdx-licenses |
 | `.ref/metadata-minifier` | composer/metadata-minifier |
 | `.ref/jsonlint` | seld/jsonlint |
+| `.ref/symfony-console` | symfony/console (its tests; `tools/oracle/console/table.php` reads `Tests/Helper/TableTest.php`) |
 
 The libraries are checked out at the versions Composer's composer.lock
 pins, and so are the others Composer ships, ported from
