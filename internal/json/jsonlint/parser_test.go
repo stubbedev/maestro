@@ -178,6 +178,10 @@ func TestJsonParser_ParsingTimeScalesLinearly(t *testing.T) {
 			return "{" + strings.Join(members, ", ") + "}"
 		}, 10000},
 	}
+	const (
+		growth         = 16
+		quadraticBound = 64
+	)
 	parseBoth := func(t *testing.T, input string) time.Duration {
 		t.Helper()
 		start := time.Now()
@@ -199,9 +203,9 @@ func TestJsonParser_ParsingTimeScalesLinearly(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			small := fastest(t, c.generator(c.size))
-			large := fastest(t, c.generator(c.size*4))
-			if ratio := float64(large) / float64(small); ratio >= 8 {
-				t.Errorf("4x the input took %.1fx the time (%v vs %v), want linear", ratio, large, small)
+			large := fastest(t, c.generator(c.size*growth))
+			if ratio := float64(large) / float64(small); ratio >= quadraticBound {
+				t.Errorf("%dx the input took %.1fx the time (%v vs %v), want linear", growth, ratio, large, small)
 			}
 		})
 	}
