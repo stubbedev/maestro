@@ -35,7 +35,7 @@ func TestUpstream_Constants(t *testing.T) {
 // statements about Composer's history name other releases, in the phrasings
 // historical allows.
 func TestUpstream_NamesOnlyThePin(t *testing.T) {
-	named := regexp.MustCompile(`\bComposer(?:\s|//|\*|#)+v?(\d+\.\d+(?:\.\d+)?(?:-(?:alpha|beta|RC)\d+)?)\b`)
+	named := regexp.MustCompile(`\bComposer` + versionSeparator + `v?(\d+\.\d+(?:\.\d+)?(?:-(?:alpha|beta|RC)\d+)?)\b`)
 	historical := regexp.MustCompile(`\b(?:since|before|will be removed in) Composer \d+\.\d+(?:\.\d+)?\b|\bComposer \d+\.\d+(?:\.\d+)?(?: dropped support\b| LTS\b|\+)`)
 	for _, root := range []string{"../../tools", "../../internal"} {
 		walkSources(t, root, func(path string, data []byte) {
@@ -48,10 +48,20 @@ func TestUpstream_NamesOnlyThePin(t *testing.T) {
 	}
 }
 
-// TestUpstream_ToolsNameOnlyLockedLibraries: a library version the tools
-// name is the one the pinned Composer's composer.lock locks, since they run
-// the libraries from .ref. It needs .ref/composer (`ref-sync`).
-func TestUpstream_ToolsNameOnlyLockedLibraries(t *testing.T) {
+// versionSeparator is what may stand between a name and the version it
+// names: spaces, and the comment markers of a comment wrapped between them.
+const versionSeparator = `(?:\s|//|\*|#)+`
+
+// generated finds the header of a generated Go file. Its generator writes
+// what it was generated from, so a library version it names is checked as
+// the tools' are.
+var generated = regexp.MustCompile(`\A// Code generated `)
+
+// TestUpstream_NameOnlyLockedLibraries: a library version the tools or a
+// file generated in internal/ name is the one the pinned Composer's
+// composer.lock locks, since the tools run the libraries from .ref and the
+// generated files are made from them. It needs .ref/composer (`ref-sync`).
+func TestUpstream_NameOnlyLockedLibraries(t *testing.T) {
 	const lockFile = "../../.ref/composer/composer.lock"
 	data, err := os.ReadFile(lockFile)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -74,13 +84,19 @@ func TestUpstream_ToolsNameOnlyLockedLibraries(t *testing.T) {
 		locked[p.Name] = strings.TrimPrefix(p.Version, "v")
 		names = append(names, regexp.QuoteMeta(p.Name))
 	}
-	named := regexp.MustCompile(`\b(` + strings.Join(names, "|") + `)\s+v?(\d+\.\d+(?:\.\d+)?)\b`)
-	walkSources(t, "../../tools", func(path string, data []byte) {
+	named := regexp.MustCompile(`\b(` + strings.Join(names, "|") + `)` + versionSeparator + `v?(\d+\.\d+(?:\.\d+)?)\b`)
+	check := func(path string, data []byte) {
 		for _, m := range named.FindAllSubmatch(data, -1) {
 			name, version := string(m[1]), string(m[2])
 			if want := locked[name]; version != want && !strings.HasPrefix(want, version+".") {
 				t.Errorf("%s names %q; the pinned Composer locks %s %s", path, m[0], name, want)
 			}
+		}
+	}
+	walkSources(t, "../../tools", check)
+	walkSources(t, "../../internal", func(path string, data []byte) {
+		if generated.Match(data) {
+			check(path, data)
 		}
 	})
 }
