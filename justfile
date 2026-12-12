@@ -9,6 +9,9 @@
 export MAESTRO_UID := `id -u`
 export MAESTRO_GID := `id -g`
 
+# The dev image's Go is the go directive of go.mod, which follows flakes.nix.
+export MAESTRO_GO := `sed -n 's/^go //p' go.mod`
+
 compose := "docker compose run --rm --build --quiet-build"
 
 # List all recipes with their descriptions.
