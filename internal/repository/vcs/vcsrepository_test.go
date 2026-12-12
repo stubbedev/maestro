@@ -1,6 +1,7 @@
 package vcs
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,14 +35,7 @@ func newGitFixture(t *testing.T) string {
 
 	run := func(args ...string) {
 		t.Helper()
-
-		cmd := exec.Command("git", args...)
-		cmd.Dir = repo
-		cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
-
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("Failed to execute git %s: %v\n%s", strings.Join(args, " "), err, out)
-		}
+		runGit(t, repo, args...)
 	}
 
 	write := func(name, content string) {
@@ -109,6 +103,23 @@ func newGitFixture(t *testing.T) string {
 	run("commit", "-q", "-m", "bump-version")
 
 	return repo
+}
+
+func runGit(t *testing.T, repo string, args ...string) string {
+	t.Helper()
+
+	cmd := exec.Command("git", args...)
+	cmd.Dir = repo
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
+
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("Failed to execute git %s: %v\n%s%s", strings.Join(args, " "), err, out, stderr.String())
+	}
+
+	return strings.TrimSpace(string(out))
 }
 
 func newFixtureRepository(t *testing.T, ioi io.IO, opts Options) (*VcsRepository, string) {
@@ -450,14 +461,11 @@ func TestVcsRepository_EscapesMarkupInTagAndBranchNames(t *testing.T) {
 	t.Parallel()
 
 	repo := newGitFixture(t)
-	for _, args := range [][]string{{"tag", "<error>tag"}, {"branch", "<error>branch"}} {
-		cmd := exec.Command("git", args...)
-		cmd.Dir = repo
-		cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
-		}
-	}
+	head := runGit(t, repo, "rev-parse", "HEAD")
+	f, err := os.OpenFile(filepath.Join(repo, ".git", "packed-refs"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	noErr(t, err)
+	_, err = f.WriteString(head + " refs/heads/<error>branch\n" + head + " refs/tags/<error>tag\n")
+	noErr(t, errors.Join(err, f.Close()))
 
 	ioi := newTestIO()
 	ioi.veryVerbose = true
