@@ -13,10 +13,11 @@ import (
 // Expectation is one command ProcessExecutorMock expects, as
 // Composer\Test\Mock\ProcessExecutorMock takes them.
 type Expectation struct {
-	Cmd    []string
-	Return int
-	Stdout string
-	Stderr string
+	Cmd      []string
+	Return   int
+	Stdout   string
+	Stderr   string
+	Callback func()
 }
 
 // ProcessExecutorMock ports Composer's ProcessExecutorMock as a
@@ -87,6 +88,9 @@ func (m *ProcessExecutorMock) run(command []string) Expectation {
 	}
 
 	m.errorOutput = result.Stderr
+	if result.Callback != nil {
+		result.Callback()
+	}
 
 	return result
 }

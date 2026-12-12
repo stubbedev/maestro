@@ -3,6 +3,7 @@
 package vcs
 
 import (
+	"strings"
 	"time"
 
 	"github.com/stubbedev/maestro/internal/cache"
@@ -108,6 +109,10 @@ func (d *PerforceDriver) initPerforce(repoConfig *php.Array) error {
 
 // FileContent ports PerforceDriver::getFileContent.
 func (d *PerforceDriver) FileContent(file, identifier string) (string, bool, error) {
+	if strings.HasPrefix(identifier, "-") {
+		return "", false, &util.RuntimeError{Message: "Invalid perforce identifier detected. Identifier must not start with a -, given: " + identifier}
+	}
+
 	return d.perforce.GetFileContent(file, identifier)
 }
 

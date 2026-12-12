@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	mio "github.com/stubbedev/maestro/internal/io"
+	"github.com/stubbedev/maestro/internal/pkg"
 	"github.com/stubbedev/maestro/internal/util"
 	"github.com/stubbedev/maestro/internal/util/processmock"
 )
@@ -99,4 +100,22 @@ func TestFossilDownloader_GetInstallationSource(t *testing.T) {
 	if got := fossilDownloader(t, nil, nil).InstallationSource(); got != "source" {
 		t.Fatalf("got %q", got)
 	}
+}
+
+func TestFossilDownloader_InstallRejectsReferenceStartingWithDash(t *testing.T) {
+	process := processmock.New()
+	process.Expects(nil, true, nil)
+	p := sourcePackage("1.0.0.0", "1.0.0", "--foo=bar", "https://example.com/vendor/package")
+	p.SetSourceType(pkg.Str("fossil"))
+
+	_, err := fossilDownloader(t, process, nil).Install(p, t.TempDir()+"/path")
+	wantError[*util.RuntimeError](t, err, "Invalid source reference detected. Reference must not start with a -, given: --foo=bar")
+}
+
+func TestFossilDownloader_GetCommitLogsRejectsReferenceStartingWithDash(t *testing.T) {
+	process := processmock.New()
+	process.Expects(nil, true, nil)
+
+	_, err := fossilDownloader(t, process, nil).commitLogs("abcdef", "--foo=bar", t.TempDir())
+	wantError[*util.RuntimeError](t, err, "Reference must not start with a -")
 }

@@ -3,6 +3,7 @@
 package loader
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/stubbedev/maestro/internal/io"
@@ -23,8 +24,11 @@ type RootConfig interface {
 type RepositoryManager interface {
 	// AddDefaultRepositories adds each of
 	// RepositoryFactory::defaultRepos(null, $config, $manager) to the
-	// manager.
-	AddDefaultRepositories() error
+	// manager, telling each VcsRepository among them (also behind a
+	// FilterRepository) the branches the root package requires
+	// (VcsRepository::setRootRequiredBranches): normalized branch
+	// versions by lowercased package name.
+	AddDefaultRepositories(rootRequiredBranches map[string][]string) error
 }
 
 // VersionData is the array VersionGuesser::guessVersion returns.
@@ -146,7 +150,8 @@ func (l *RootPackageLoader) LoadIn(config *php.Array, class, cwd string) (pkg.Pa
 		realPackage.SetMinimumStability(normalized)
 	}
 
-	if err := l.setRequireData(config, realPackage); err != nil {
+	requiredBranches, err := l.setRequireData(config, realPackage)
+	if err != nil {
 		return nil, err
 	}
 
@@ -163,7 +168,7 @@ func (l *RootPackageLoader) LoadIn(config *php.Array, class, cwd string) (pkg.Pa
 		realPackage.SetConfig(a)
 	}
 
-	if err := l.manager.AddDefaultRepositories(); err != nil {
+	if err := l.manager.AddDefaultRepositories(requiredBranches); err != nil {
 		return nil, err
 	}
 
@@ -226,11 +231,13 @@ func (l *RootPackageLoader) setVersion(config *php.Array, cwd string) (bool, err
 }
 
 // setRequireData sets the aliases, stability flags and references taken
-// from the root requirements, and checks the link names.
-func (l *RootPackageLoader) setRequireData(config *php.Array, realPackage *pkg.RootPackage) error {
+// from the root requirements, and checks the link names; it returns the
+// branches the root requirements name.
+func (l *RootPackageLoader) setRequireData(config *php.Array, realPackage *pkg.RootPackage) (map[string][]string, error) {
 	aliases := php.NewArray()
 	stabilityFlags := php.NewArray()
 	references := php.NewArray()
+	requiredBranches := map[string][]string{}
 
 	for _, linkType := range [...]string{"require", "require-dev"} {
 		if !config.Isset(linkType) {
@@ -246,19 +253,23 @@ func (l *RootPackageLoader) setRequireData(config *php.Array, realPackage *pkg.R
 
 		var err error
 		if aliases, err = l.extractAliases(links, aliases); err != nil {
-			return err
+			return nil, err
 		}
 
 		if stabilityFlags, err = ExtractStabilityFlags(links, realPackage.MinimumStability(), stabilityFlags); err != nil {
-			return err
+			return nil, err
 		}
 
 		if references, err = ExtractReferences(links, references); err != nil {
-			return err
+			return nil, err
+		}
+
+		if err = l.extractRequiredBranches(links, requiredBranches); err != nil {
+			return nil, err
 		}
 
 		if name := config.At("name"); links.Has(name) {
-			return &util.RuntimeError{Message: "Root package '" + php.ToString(name) + "' cannot require itself in its composer.json" + php.EOL +
+			return nil, &util.RuntimeError{Message: "Root package '" + php.ToString(name) + "' cannot require itself in its composer.json" + php.EOL +
 				"Did you accidentally name your root package after an external package?"}
 		}
 	}
@@ -271,13 +282,13 @@ func (l *RootPackageLoader) setRequireData(config *php.Array, realPackage *pkg.R
 
 		for k := range links.All() {
 			if k.IsInt() {
-				return pkg.ArgumentTypeError(`Composer\Package\Loader\ValidatingArrayLoader::hasPackageNamingError`, 1, "name", "string", k.Value())
+				return nil, pkg.ArgumentTypeError(`Composer\Package\Loader\ValidatingArrayLoader::hasPackageNamingError`, 1, "name", "string", k.Value())
 			}
 
 			if msg, bad, err := HasPackageNamingError(k.String(), true); err != nil {
-				return err
+				return nil, err
 			} else if bad {
-				return &util.RuntimeError{Message: t.Type + "." + msg}
+				return nil, &util.RuntimeError{Message: t.Type + "." + msg}
 			}
 		}
 	}
@@ -286,7 +297,7 @@ func (l *RootPackageLoader) setRequireData(config *php.Array, realPackage *pkg.R
 	realPackage.SetStabilityFlags(stabilityFlags)
 	realPackage.SetReferences(references)
 
-	return nil
+	return requiredBranches, nil
 }
 
 var (
@@ -297,7 +308,55 @@ var (
 	stripInlineAlias     = php.MustCompile(`{^([^,\s@]+) as .+$}`)
 	singleVersion        = php.MustCompile(`{^[^,\s@]+$}`)
 	referenceInConstrant = php.MustCompile(`{^[^,\s@]+?#([a-f0-9]+)$}`)
+	inlineAliasTarget    = php.MustCompile(`{ +as +[^,\s|]+}`)
+	constraintSplit      = php.MustCompile(`{\s*(?:\|\|?|,)\s*|\s+}`)
+	referenceOrFlag      = php.MustCompile(`{[#@].*$}`)
+	alphanumericStart    = php.MustCompile(`{^[a-z0-9]}i`)
 )
+
+// extractRequiredBranches ports RootPackageLoader::extractRequiredBranches:
+// adds the normalized dev versions requires (name => constraint) name to
+// branches, by lowercased package name.
+func (l *RootPackageLoader) extractRequiredBranches(requires *php.Array, branches map[string][]string) error {
+	for k, v := range requires.All() {
+		reqVersion, _, err := inlineAliasTarget.Replace(php.ToString(v), "", -1)
+		if err != nil {
+			return err
+		}
+
+		constraints, err := constraintSplit.Split(php.Trim(reqVersion), -1, 0)
+		if err != nil {
+			return err
+		}
+
+		for _, constraint := range constraints {
+			if constraint, _, err = referenceOrFlag.Replace(constraint, "", -1); err != nil {
+				return err
+			}
+
+			startsAlphanumeric, err := alphanumericStart.IsMatch(constraint)
+			if err != nil {
+				return err
+			}
+			if !startsAlphanumeric || semver.ParseStability(constraint) != semver.StabilityDev {
+				continue
+			}
+
+			normalized, err := l.VersionParser().Normalize(constraint)
+			if unexpected := (*semver.UnexpectedValueError)(nil); errors.As(err, &unexpected) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+
+			name := php.Strtolower(k.String())
+			branches[name] = append(branches[name], normalized)
+		}
+	}
+
+	return nil
+}
 
 // extractAliases ports RootPackageLoader::extractAliases: the inline
 // aliases ("1.0.x-dev as 1.2.0") of requires (name => constraint),

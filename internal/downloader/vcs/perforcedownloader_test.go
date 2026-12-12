@@ -10,6 +10,7 @@ import (
 	mio "github.com/stubbedev/maestro/internal/io"
 	"github.com/stubbedev/maestro/internal/php"
 	"github.com/stubbedev/maestro/internal/pkg"
+	"github.com/stubbedev/maestro/internal/util"
 	"github.com/stubbedev/maestro/internal/util/processmock"
 )
 
@@ -29,10 +30,12 @@ func (r *fakeVcsRepository) RepoConfig() *php.Array {
 	return r.config
 }
 
-// fakePerforce is the Composer\Util\Perforce mock, recording calls.
+// fakePerforce is the Composer\Util\Perforce mock, recording calls;
+// syncErr is what syncCodeBase fails with.
 type fakePerforce struct {
-	calls []string
-	label *string
+	calls   []string
+	label   *string
+	syncErr error
 }
 
 func (f *fakePerforce) record(call string) { f.calls = append(f.calls, call) }
@@ -67,7 +70,7 @@ func (f *fakePerforce) SyncCodeBase(sourceReference *string) error {
 	f.record("syncCodeBase")
 	f.label = sourceReference
 
-	return nil
+	return f.syncErr
 }
 
 func (f *fakePerforce) CleanupClientSpec() error {
@@ -76,7 +79,11 @@ func (f *fakePerforce) CleanupClientSpec() error {
 	return nil
 }
 
-func (f *fakePerforce) GetCommitLogs(string, string) (string, bool, error) { return "", false, nil }
+func (f *fakePerforce) GetCommitLogs(string, string) (string, bool, error) {
+	f.record("getCommitLogs")
+
+	return "", false, nil
+}
 
 // recordingIO counts writeError calls.
 type recordingIO struct {
@@ -164,4 +171,40 @@ func TestPerforceDownloader_DoInstallWithTag(t *testing.T) {
 
 func TestPerforceDownloader_DoInstallWithNoTag(t *testing.T) {
 	testPerforceDoInstall(t, "SOURCE_REF", nil)
+}
+
+func TestPerforceDownloader_DoInstallCleansUpClientIfSyncFails(t *testing.T) {
+	pt := newPerforceTest(t)
+	pt.pkg.SetSourceReference(pkg.Str("SOURCE_REF@123"))
+	perforce := &fakePerforce{syncErr: &util.RuntimeError{Message: "sync failed"}}
+	pt.downloader.SetPerforce(perforce)
+
+	wantError[*util.RuntimeError](t, pt.downloader.DoInstall(pt.pkg, pt.testPath, "url"), "sync failed")
+	if !slices.Contains(perforce.calls, "cleanupClientSpec") {
+		t.Fatalf("calls %q lack cleanupClientSpec", perforce.calls)
+	}
+}
+
+func TestPerforceDownloader_DoInstallRejectsReferenceStartingWithDash(t *testing.T) {
+	pt := newPerforceTest(t)
+	pt.pkg.SetSourceReference(pkg.Str("-m1@123"))
+	perforce := &fakePerforce{}
+	pt.downloader.SetPerforce(perforce)
+
+	wantError[*util.RuntimeError](t, pt.downloader.DoInstall(pt.pkg, pt.testPath, "url"), "Invalid source reference detected. Reference must not start with a -, given: -m1@123")
+	if len(perforce.calls) != 0 {
+		t.Fatalf("calls %q", perforce.calls)
+	}
+}
+
+func TestPerforceDownloader_GetCommitLogsRejectsReferenceStartingWithDash(t *testing.T) {
+	pt := newPerforceTest(t)
+	perforce := &fakePerforce{}
+	pt.downloader.SetPerforce(perforce)
+
+	_, err := pt.downloader.commitLogs("-m1@123", "//depot/branch@456", pt.testPath)
+	wantError[*util.RuntimeError](t, err, "Reference must not start with a -")
+	if len(perforce.calls) != 0 {
+		t.Fatalf("calls %q", perforce.calls)
+	}
 }

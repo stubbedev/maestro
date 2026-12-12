@@ -37,13 +37,17 @@ func (d *HgDownloader) doDownload(pkg.PackageInterface, string, string, pkg.Pack
 }
 
 func (d *HgDownloader) doInstall(p pkg.PackageInterface, path, url string) error {
+	if err := assertValidReference(p.SourceReference().S); err != nil {
+		return err
+	}
+
 	hgUtils := vcsutil.NewHg(d.io, d.config, d.process)
 
 	cloneCommand := func(url string) util.Command {
 		return util.Cmd("hg", "clone", "--", url, path)
 	}
 
-	if err := hgUtils.RunCommand(cloneCommand, url, path); err != nil {
+	if err := hgUtils.RunCommand(cloneCommand, url, ""); err != nil {
 		return err
 	}
 
@@ -54,6 +58,9 @@ func (d *HgDownloader) doUpdate(_, target pkg.PackageInterface, path, url string
 	hgUtils := vcsutil.NewHg(d.io, d.config, d.process)
 
 	ref := target.SourceReference().S
+	if err := assertValidReference(ref); err != nil {
+		return err
+	}
 	d.io.WriteError(" Updating to "+ref, true, mio.Normal)
 
 	if !d.hasMetadataRepository(path) {
@@ -85,6 +92,10 @@ func (d *HgDownloader) LocalChanges(_ pkg.PackageInterface, path string) (pkg.Nu
 }
 
 func (d *HgDownloader) commitLogs(fromReference, toReference, path string) (string, error) {
+	if err := assertValidReferences(fromReference, toReference); err != nil {
+		return "", err
+	}
+
 	var output string
 	if err := d.mustExecuteSanitized([]string{"hg", "log", "-r", fromReference + ":" + toReference, "--style", "compact"}, &output, php.RealpathString(path)); err != nil {
 		return "", err

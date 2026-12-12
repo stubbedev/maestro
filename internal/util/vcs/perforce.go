@@ -470,6 +470,10 @@ func (p *Perforce) ConnectClient() error {
 // SyncCodeBase ports syncCodeBase(): p4 sync -f in the path, at
 // sourceReference unless it is nil.
 func (p *Perforce) SyncCodeBase(sourceReference *string) error {
+	if err := p.assertNoFilesBelowSymlinks(sourceReference); err != nil {
+		return err
+	}
+
 	p4SyncCommand := p.GenerateP4Command([]string{"sync", "-f"}, true)
 	if sourceReference != nil {
 		p4SyncCommand = append(p4SyncCommand, "@"+*sourceReference)
@@ -478,6 +482,86 @@ func (p *Perforce) SyncCodeBase(sourceReference *string) error {
 	_, err := p.executeCommand(util.Cmd(p4SyncCommand...), p.path)
 
 	return err
+}
+
+var (
+	fstatRecordSeparator = php.MustCompile(`{\r?\n\s*\r?\n}`)
+	fstatClientFile      = php.MustCompile(`{^\.\.\. clientFile (.+?)\r?$}m`)
+	fstatRemovedHead     = php.MustCompile(`{^\.\.\. headAction (?:move/)?(?:delete|purge|archive)\r?$}m`)
+	fstatSymlinkHead     = php.MustCompile(`{^\.\.\. headType symlink}m`)
+)
+
+// assertNoFilesBelowSymlinks ports assertNoFilesBelowSymlinks(): syncing a
+// file below a path which is itself a symlink would write it wherever the
+// link points to.
+func (p *Perforce) assertNoFilesBelowSymlinks(sourceReference *string) error {
+	fileSpec := "//" + p.GetClient() + "/..."
+	if sourceReference != nil {
+		fileSpec += "@" + *sourceReference
+	}
+	code, err := p.executeCommand(util.Cmd(p.GenerateP4Command([]string{"fstat", "-T", "clientFile,headType,headAction", fileSpec}, true)...), "")
+	if err != nil {
+		return err
+	}
+	if code != 0 {
+		return &util.RuntimeError{Message: "Failed to list the files of the Perforce source " + p.GetStream() + ": " + p.process.GetErrorOutput()}
+	}
+
+	records, err := fstatRecordSeparator.Split(p.commandResult, -1, 0)
+	if err != nil {
+		return err
+	}
+	var files []string
+	symlinks := map[string]bool{}
+	for _, record := range records {
+		m, err := fstatClientFile.Match(record)
+		if err != nil {
+			return err
+		}
+		if m == nil {
+			continue
+		}
+		removed, err := fstatRemovedHead.IsMatch(record)
+		if err != nil {
+			return err
+		}
+		if removed {
+			continue
+		}
+		file := m.Get(1)
+		if p.windowsFlag {
+			file = strings.ReplaceAll(file, `\`, "/")
+		}
+		files = append(files, file)
+		symlink, err := fstatSymlinkHead.IsMatch(record)
+		if err != nil {
+			return err
+		}
+		if symlink {
+			// compared case-insensitively as the target filesystem may be case-insensitive
+			symlinks[php.Strtolower(file)] = true
+		}
+	}
+
+	if len(symlinks) == 0 {
+		return nil
+	}
+
+	for _, file := range files {
+		dir := php.Strtolower(file)
+		for {
+			pos := strings.LastIndexByte(dir, '/')
+			if pos < 0 {
+				break
+			}
+			dir = dir[:pos]
+			if symlinks[dir] {
+				return &util.RuntimeError{Message: "The Perforce source " + p.GetStream() + ` contains the symbolic link "` + file[:len(dir)] + `" as well as files below it ("` + file + `"), which is not supported.`}
+			}
+		}
+	}
+
+	return nil
 }
 
 // WriteClientSpecToFile ports writeClientSpecToFile().

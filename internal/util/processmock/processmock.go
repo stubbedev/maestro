@@ -16,10 +16,11 @@ import (
 
 // Expectation is one expected command: Cmd must equal the command run (a
 // shell line only matches a shell line, an argument list only an identical
-// list, as PHP's ===). Callback, when set, runs when the command is
-// consumed.
+// list, as PHP's ===), and Cwd, when set, the directory it runs in.
+// Callback, when set, runs when the command is consumed.
 type Expectation struct {
 	Cmd      util.Command
+	Cwd      string
 	Return   int
 	Stdout   string
 	Stderr   string
@@ -155,7 +156,7 @@ func (m *Mock) doExecute(command util.Command, cwd string, output *string, handl
 	var expect Expectation
 
 	switch {
-	case m.configured && len(m.expectations) > 0 && sameCommand(command, m.expectations[0].Cmd):
+	case m.configured && len(m.expectations) > 0 && sameCommand(command, m.expectations[0].Cmd) && (m.expectations[0].Cwd == "" || m.expectations[0].Cwd == cwd):
 		expect = m.expectations[0]
 		m.expectations = m.expectations[1:]
 	case !m.strict:
@@ -163,7 +164,11 @@ func (m *Mock) doExecute(command util.Command, cwd string, output *string, handl
 	default:
 		msg := "Received unexpected command " + exportCommand(command) + ` in "` + cwd + `"` + "\n"
 		if m.configured && len(m.expectations) > 0 {
-			msg += "Expected " + exportCommand(m.expectations[0].Cmd) + " at this point."
+			msg += "Expected " + exportCommand(m.expectations[0].Cmd)
+			if m.expectations[0].Cwd != "" {
+				msg += ` in "` + m.expectations[0].Cwd + `"`
+			}
+			msg += " at this point."
 		} else {
 			msg += "Expected no more calls at this point."
 		}

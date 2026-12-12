@@ -524,9 +524,23 @@ func TestPerforce_GetComposerInformationWithLabelWithStream(t *testing.T) {
 	assertComposerInformation(t, f.perforce, "//depot/branch@0.0.1")
 }
 
+// p4 is the p4 command run as user with client.
+func p4(client string, args ...string) util.Command {
+	return util.Cmd(append([]string{"p4", "-u", "user", "-c", client, "-p", "port"}, args...)...)
+}
+
+// p4Fstat is the p4 fstat syncCodeBase lists the files of client at label
+// with.
+func p4Fstat(client string) util.Command {
+	return p4(client, "fstat", "-T", "clientFile,headType,headAction", "//"+client+"/...@label")
+}
+
 func TestPerforce_SyncCodeBaseWithoutStream(t *testing.T) {
 	f := newPerforceFixture(t)
-	f.process.Expects([]processmock.Expectation{processmock.Cmd("p4", "-u", "user", "-c", "composer_perforce_TEST_depot", "-p", "port", "sync", "-f", "@label")}, true, nil)
+	f.process.Expects([]processmock.Expectation{
+		{Cmd: p4Fstat("composer_perforce_TEST_depot")},
+		{Cmd: p4("composer_perforce_TEST_depot", "sync", "-f", "@label")},
+	}, true, nil)
 
 	if err := f.perforce.SyncCodeBase(new("label")); err != nil {
 		t.Fatal(err)
@@ -538,13 +552,88 @@ func TestPerforce_SyncCodeBaseWithoutStream(t *testing.T) {
 func TestPerforce_SyncCodeBaseWithStream(t *testing.T) {
 	f := newPerforceFixture(t)
 	f.setPerforceToStream()
-	f.process.Expects([]processmock.Expectation{processmock.Cmd("p4", "-u", "user", "-c", "composer_perforce_TEST_depot_branch", "-p", "port", "sync", "-f", "@label")}, true, nil)
+	f.process.Expects([]processmock.Expectation{
+		{Cmd: p4Fstat("composer_perforce_TEST_depot_branch")},
+		{Cmd: p4("composer_perforce_TEST_depot_branch", "sync", "-f", "@label")},
+	}, true, nil)
 
 	if err := f.perforce.SyncCodeBase(new("label")); err != nil {
 		t.Fatal(err)
 	}
 
 	assertComplete(t, f.process)
+}
+
+func TestPerforce_SyncCodeBaseAllowsSymlinksAndDeletedFilesBelowThem(t *testing.T) {
+	f := newPerforceFixture(t)
+	fstat := "... clientFile /path/src/Foo.php\n... headType text\n... headAction add\n\n" +
+		"... clientFile /path/docs/latest\n... headType symlink\n... headAction edit\n\n" +
+		"... clientFile /path/docs/latest/old.md\n... headType text\n... headAction delete\n\n" +
+		"... clientFile /path/docs/latest-notes.md\n... headType text\n... headAction add\n\n"
+	f.process.Expects([]processmock.Expectation{
+		{Cmd: p4Fstat("composer_perforce_TEST_depot"), Stdout: fstat},
+		{Cmd: p4("composer_perforce_TEST_depot", "sync", "-f", "@label")},
+	}, true, nil)
+
+	if err := f.perforce.SyncCodeBase(new("label")); err != nil {
+		t.Fatal(err)
+	}
+
+	assertComplete(t, f.process)
+}
+
+func TestPerforce_SyncCodeBaseAllowsBackslashInFileNamesOutsideWindows(t *testing.T) {
+	f := newPerforceFixture(t)
+	f.createNewPerforceWithWindowsFlag(t, false)
+	fstat := "... clientFile /path/docs/latest\n... headType symlink\n... headAction add\n\n" +
+		"... clientFile /path/docs/latest\\\\notes.md\n... headType text\n... headAction add\n\n"
+	f.process.Expects([]processmock.Expectation{
+		{Cmd: p4Fstat("composer_perforce_TEST_depot"), Stdout: fstat},
+		{Cmd: p4("composer_perforce_TEST_depot", "sync", "-f", "@label")},
+	}, true, nil)
+
+	if err := f.perforce.SyncCodeBase(new("label")); err != nil {
+		t.Fatal(err)
+	}
+
+	assertComplete(t, f.process)
+}
+
+func TestPerforce_SyncCodeBaseDoesNotSyncIfFilesCannotBeListed(t *testing.T) {
+	f := newPerforceFixture(t)
+	f.process.Expects([]processmock.Expectation{
+		{Cmd: p4Fstat("composer_perforce_TEST_depot"), Return: 1, Stderr: "Request too large"},
+	}, true, nil)
+
+	err := f.perforce.SyncCodeBase(new("label"))
+	if _, ok := errors.AsType[*util.RuntimeError](err); !ok || !strings.Contains(err.Error(), "Failed to list the files of the Perforce source //depot: Request too large") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestPerforce_SyncCodeBaseRejectsFilesBelowSymlinks(t *testing.T) {
+	for name, fstat := range map[string]string{
+		"direct child": "... clientFile /path/docs/latest\n... headType symlink\n... headAction add\n\n" +
+			"... clientFile /path/docs/latest/file.md\n... headType text\n... headAction add\n\n",
+		"nested, listed before the link, modified type": "... clientFile /path/docs/latest/a/b/file.md\n... headType text\n... headAction edit\n\n" +
+			"... clientFile /path/docs/latest\n... headType symlink+w\n... headAction add\n\n",
+		"link and directory differing in case": "... clientFile /path/docs/Latest\n... headType symlink\n... headAction add\n\n" +
+			"... clientFile /path/docs/latest/file.md\n... headType text\n... headAction add\n\n",
+		"windows paths and line endings": "... clientFile C:\\path\\docs\\latest\r\n... headType symlink\r\n... headAction add\r\n\r\n" +
+			"... clientFile C:\\path\\docs\\latest\\file.md\r\n... headType text\r\n... headAction add\r\n\r\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newPerforceFixture(t)
+			f.process.Expects([]processmock.Expectation{
+				{Cmd: p4Fstat("composer_perforce_TEST_depot"), Stdout: fstat},
+			}, true, nil)
+
+			err := f.perforce.SyncCodeBase(new("label"))
+			if _, ok := errors.AsType[*util.RuntimeError](err); !ok || !strings.Contains(err.Error(), "contains the symbolic link") {
+				t.Fatalf("got %v", err)
+			}
+		})
+	}
 }
 
 func TestPerforce_CheckServerExists(t *testing.T) {

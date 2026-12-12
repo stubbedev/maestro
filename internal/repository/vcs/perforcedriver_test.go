@@ -1,9 +1,11 @@
 package vcs
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stubbedev/maestro/internal/php"
+	"github.com/stubbedev/maestro/internal/util"
 	"github.com/stubbedev/maestro/internal/util/http/httpmock"
 	"github.com/stubbedev/maestro/internal/util/processmock"
 )
@@ -43,7 +45,9 @@ func (f *fakePerforce) GetComposerInformation(identifier string) (*php.Array, er
 	return f.composerInfo, f.called("getComposerInformation")
 }
 
-func (f *fakePerforce) GetFileContent(string, string) (string, bool, error) { return "", false, nil }
+func (f *fakePerforce) GetFileContent(string, string) (string, bool, error) {
+	return "", false, f.called("getFileContent")
+}
 
 func (f *fakePerforce) GetBranches() (*php.Array, error) { return php.NewArray(), nil }
 
@@ -71,6 +75,18 @@ func TestPerforceDriver_InitializeCapturesVariablesFromRepoConfig(t *testing.T) 
 
 	if driver.URL() != perforceTestURL || driver.Depot() != perforceTestDepot || driver.Branch() != perforceTestBranch {
 		t.Fatalf("got %q %q %q", driver.URL(), driver.Depot(), driver.Branch())
+	}
+}
+
+func TestPerforceDriver_GetFileContentRejectsIdentifierStartingWithDash(t *testing.T) {
+	driver, perforce := newPerforceDriverTest(t)
+
+	_, _, err := driver.FileContent("composer.json", "-o/tmp/foo")
+	if _, ok := errors.AsType[*util.RuntimeError](err); !ok || err.Error() != "Invalid perforce identifier detected. Identifier must not start with a -, given: -o/tmp/foo" {
+		t.Fatalf("got %v", err)
+	}
+	if perforce.calls["getFileContent"] != 0 {
+		t.Fatal("getFileContent called")
 	}
 }
 

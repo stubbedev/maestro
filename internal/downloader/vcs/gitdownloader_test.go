@@ -104,6 +104,42 @@ func TestGitDownloader_DownloadWithCache(t *testing.T) {
 	assertComplete(t, g.process)
 }
 
+func TestGitDownloader_InstallRejectsReferenceStartingWithDash(t *testing.T) {
+	g := newGitTest(t)
+	g.process.Expects(nil, true, nil)
+	p := sourcePackage("1.0.0.0", "1.0.0", "--foo=bar", "https://example.com/composer/composer")
+
+	_, err := g.downloader(t).Install(p, "composerPath")
+	wantError[*util.RuntimeError](t, err, "Invalid source reference detected. Reference must not start with a -, given: --foo=bar")
+}
+
+func TestGitDownloader_UpdateRejectsReferenceStartingWithDash(t *testing.T) {
+	g := newGitTest(t)
+	g.process.Expects(nil, true, nil)
+	initial := sourcePackage("1.0.0.0", "1.0.0", "1234567890123456789012345678901234567890", "https://example.com/composer/composer")
+	target := sourcePackage("1.0.1.0", "1.0.1", "--foo=bar", "https://example.com/composer/composer")
+
+	_, err := g.downloader(t).Update(initial, target, gitDir(t, ".git"))
+	wantError[*util.RuntimeError](t, err, "Invalid source reference detected. Reference must not start with a -, given: --foo=bar")
+}
+
+func TestGitDownloader_GetCommitLogsRejectsReferenceStartingWithDash(t *testing.T) {
+	g := newGitTest(t)
+	g.process.Expects(nil, true, nil)
+
+	_, err := g.downloader(t).commitLogs("--output=/tmp/foo", "1234567890123456789012345678901234567890", "composerPath")
+	wantError[*util.RuntimeError](t, err, "Reference must not start with a -")
+}
+
+func TestGitDownloader_UpdateToCommitRejectsBranchStartingWithDash(t *testing.T) {
+	g := newGitTest(t)
+	g.process.Expects(nil, true, nil)
+	p := sourcePackage("dev--foo", "dev--foo", "1234567890123456789012345678901234567890", "https://example.com/composer/composer")
+
+	err := g.downloader(t).updateToCommit(p, "composerPath", "1234567890123456789012345678901234567890", p.PrettyVersion())
+	wantError[*util.RuntimeError](t, err, "Invalid branch name detected. Branch must not start with a -, given: -foo")
+}
+
 func TestGitDownloader_DownloadUsesVariousProtocolsAndSetsPushUrlForGithub(t *testing.T) {
 	g := newGitTest(t)
 	p := sourcePackage("1.0.0.0", "1.0.0", "ref", "https://github.com/mirrors/composer", "https://github.com/composer/composer")

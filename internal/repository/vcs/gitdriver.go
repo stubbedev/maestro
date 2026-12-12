@@ -42,9 +42,8 @@ func NewGitDriver(repoConfig *php.Array, deps Deps) *GitDriver {
 func (d *GitDriver) PHPClass() string { return gitDriverType.Class }
 
 var (
-	gitDirSuffix      = php.MustCompile(`{[\\/]\.git/?$}`)
-	cacheNameChars    = php.MustCompile(`{[^a-z0-9.]}i`)
-	sshURLWithoutPort = php.MustCompile(`{^ssh://[^@]+@[^:]+:[^0-9]+}`)
+	gitDirSuffix   = php.MustCompile(`{[\\/]\.git/?$}`)
+	cacheNameChars = php.MustCompile(`{[^a-z0-9.]}i`)
 )
 
 // Initialize ports GitDriver::initialize.
@@ -84,10 +83,8 @@ func (d *GitDriver) Initialize() error {
 			return &util.RuntimeError{Message: "Can not clone " + util.SanitizeURL(d.url) + ` to access package information. The "` + parent + `" directory is not writable by the current user.`}
 		}
 
-		if ok, err := matches(sshURLWithoutPort, d.url); err != nil {
+		if err := uvcs.ValidateSSHURLPort(d.url); err != nil {
 			return err
-		} else if ok {
-			return &util.InvalidArgumentError{Message: "The source URL " + util.SanitizeURL(d.url) + ` is invalid, ssh URLs should have a port number after ":".` + "\n" + "Use ssh://git@example.com:22/path or just git@example.com:path if you do not want to provide a password or custom port."}
 		}
 
 		isFreshClone := !php.IsDir(d.repoDir)
