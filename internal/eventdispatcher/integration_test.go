@@ -87,7 +87,7 @@ func TestIntegration_AdditionalArgs(t *testing.T) {
 	)
 }
 
-// Verified against Composer 2.11.0: an @script reference's fixed
+// Verified against the pinned Composer: an @script reference's fixed
 // arguments are unquoted and passed on to the referenced script, and
 // @additional_args is replaced by the event's arguments.
 func TestIntegration_VerboseReferences(t *testing.T) {

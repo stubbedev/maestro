@@ -90,8 +90,8 @@ func (c *BaseCommand) Impl() console.Commander {
 }
 
 // MethodClass implements console.MethodClasser: the class declaring the
-// method of Composer's command class (src/Composer/Command of Composer
-// 2.10.3), as an exception's trace frames name it. initialize() is
+// method of Composer's command class (src/Composer/Command of the pinned
+// Composer), as an exception's trace frames name it. initialize() is
 // BaseCommand's, except where BaseConfigCommand, ConfigCommand and
 // InitCommand override it; interact() is Symfony's no-op except in
 // ExecCommand, InitCommand, RequireCommand and RunScriptCommand; run() is

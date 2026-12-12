@@ -10,7 +10,7 @@ import (
 
 // A minimum-stability that is not a string goes through
 // normalizeStability's (string) cast (composer/semver declares no
-// strict_types). Composer 2.10.3 on PHP 8.4.25, RootPackageLoader::load of
+// strict_types). The pinned Composer on PHP 8.4.25, RootPackageLoader::load of
 // ['name' => 'a/b', 'version' => '1.0.0', 'minimum-stability' => $v]
 // under ErrorHandler::register().
 func TestRootPackageLoader_MinimumStabilityNotString(t *testing.T) {

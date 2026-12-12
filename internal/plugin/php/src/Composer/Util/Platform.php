@@ -2,7 +2,7 @@
 
 /*
  * maestro's plugin shim: Composer\Util\Platform, reimplemented with
- * Composer 2.11.0's behaviour (docs/PLUGINS.md §4.8). It works on PHP's own
+ * the pinned Composer's behaviour (docs/PLUGINS.md §4.8). It works on PHP's own
  * environment and working directory, which the sync engine keeps in step
  * with maestro's.
  * Written for PHP 7.2.5 to 8.5.

@@ -10,8 +10,8 @@ import (
 	"github.com/stubbedev/maestro/internal/util"
 )
 
-// bin-compat "symlink" raises Config.php:478's deprecation (Composer
-// 2.10.3 on PHP 8.4.25, ErrorHandler::register() with a verbose
+// bin-compat "symlink" raises Config.php:478's deprecation (the pinned
+// Composer on PHP 8.4.25, ErrorHandler::register() with a verbose
 // BufferIO) and is still returned. The notice's format, the site and the
 // stack trace it shows at -v are free (docs/PORTING.md "The contract").
 func TestConfig_BinCompatSymlinkDeprecation(t *testing.T) {

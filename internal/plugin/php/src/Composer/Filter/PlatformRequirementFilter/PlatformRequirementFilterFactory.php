@@ -2,7 +2,7 @@
 
 /*
  * maestro's plugin shim: Composer\Filter\PlatformRequirementFilter\PlatformRequirementFilterFactory,
- * reimplemented with Composer 2.11.0's behaviour.
+ * reimplemented with the pinned Composer's behaviour.
  * Written for PHP 7.2.5 to 8.5.
  */
 

@@ -1,6 +1,6 @@
 <?php
-// Generates internal/resolver/testdata/oracle/solve.json: Composer
-// 2.11.0's update resolution (pool building with the optimizer, solving,
+// Generates internal/resolver/testdata/oracle/solve.json: the pinned
+// Composer's update resolution (pool building with the optimizer, solving,
 // the lock packages and operations, or the problem output) of the projects
 // recorded by record.php, for a few variants of each, offline.
 //

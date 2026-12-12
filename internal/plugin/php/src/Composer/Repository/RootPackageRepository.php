@@ -2,7 +2,7 @@
 
 /*
  * maestro's plugin shim: Composer\Repository\RootPackageRepository,
- * reimplemented with Composer 2.11.0's behaviour (docs/PLUGINS.md §4.6).
+ * reimplemented with the pinned Composer's behaviour (docs/PLUGINS.md §4.6).
  * See ArrayRepository.
  * Written for PHP 7.2.5 to 8.5.
  */

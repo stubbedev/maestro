@@ -1,5 +1,5 @@
-// Ports composer/ca-bundle's src/CaBundle.php (the version Composer 2.11.4
-// locks): finding the system's CA bundle, validating CA files and finding
+// Ports composer/ca-bundle's src/CaBundle.php (the version the pinned
+// Composer locks): finding the system's CA bundle, validating CA files and finding
 // distrusted certificates in a chain.
 
 package http

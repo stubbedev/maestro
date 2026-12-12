@@ -1,8 +1,8 @@
 <?php
 
 /*
- * maestro's plugin shim: Composer\Downloader\TransportException, Composer
- * 2.11.0's. One maestro throws into PHP carries its response's headers,
+ * maestro's plugin shim: Composer\Downloader\TransportException, the pinned
+ * Composer's. One maestro throws into PHP carries its response's headers,
  * body and status code (Maestro\Shim\Exceptions); the transfer info curl
  * gives Composer is not kept (getResponseInfo() is []).
  * Written for PHP 7.2.5 to 8.5.

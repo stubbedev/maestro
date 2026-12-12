@@ -7,7 +7,7 @@ package classmap
 // phpVersion is the PHP minor version (major*100 + minor) whose scanner
 // the stripper follows: 702 (PHP 7.2) to 805 (PHP 8.5).
 //
-// Composer 2.10 runs on PHP 7.2.5 and later. Every scanner rule, and the
+// The pinned Composer runs on PHP 7.2.5 and later. Every scanner rule, and the
 // zend_strip() and php_strip_whitespace() of every minor version from 7.2
 // to 8.5, was compared (php-src as shipped in the official php:X.Y-cli
 // images); within a minor version the rules that matter here did not

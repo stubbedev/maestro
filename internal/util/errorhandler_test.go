@@ -10,7 +10,7 @@ import (
 )
 
 // TestTriggerDeprecation checks which deprecation notices ErrorHandler
-// shows, as Composer 2.10.3 on PHP 8.4.25 does: none before
+// shows, as the pinned Composer on PHP 8.4.25 does: none before
 // ErrorHandler::register(), then at normal verbosity the first one and a
 // hint that more were hidden, at -v all of them. The notices' format, their
 // sites and the stack traces shown at -v are free (docs/PORTING.md "The

@@ -2,8 +2,8 @@ package phperr
 
 // parents is the class hierarchy of every PHP exception class maestro's
 // errors stand for: class => its parent class ("" for a root, Exception
-// and Error). PHP's own classes are PHP 8.4's; the others are Composer
-// 2.10.3's, the libraries its phar ships and maestro's shim's.
+// and Error). PHP's own classes are PHP 8.4's; the others are the pinned
+// Composer's, the libraries its phar ships and maestro's shim's.
 // TestClasses checks it against PHP (tools/oracle/phperr), and that every
 // exception class maestro names is here.
 var parents = map[string]string{

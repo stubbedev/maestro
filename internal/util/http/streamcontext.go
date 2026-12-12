@@ -105,7 +105,7 @@ var aiAgent = util.GetAIAgent
 
 // UserAgent is the User-Agent header initOptions adds:
 //
-//	User-Agent: Composer/2.11.0 (Linux; 6.8.0; PHP 8.3.6; maestro 1.0.0; Platform-PHP 8.1.0; CI; agent:claude-code; cmd:install)
+//	User-Agent: Composer/<upstream.ComposerVersion> (Linux; 6.8.0; PHP 8.3.6; maestro 1.0.0; Platform-PHP 8.1.0; CI; agent:claude-code; cmd:install)
 //
 // maestro reports itself as the Composer release it ports, so servers that
 // key behaviour off the Composer version (Packagist's warning-versions,

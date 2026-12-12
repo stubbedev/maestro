@@ -11,7 +11,7 @@ import (
 )
 
 // The reserved script names raise ArrayLoader.php:271's deprecation, in
-// the order Composer 2.10.3 checks them (PHP 8.4.25: ArrayLoader::load of
+// the order the pinned Composer checks them (PHP 8.4.25: ArrayLoader::load of
 // scripts {"php", "foo", "composer": [], "putenv": null} under
 // ErrorHandler::register(new BufferIO())): the first is shown, and that
 // more were hidden. The notices' format and site are free (docs/PORTING.md

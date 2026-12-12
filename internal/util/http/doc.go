@@ -45,11 +45,11 @@
 // (curlError), the stream wrapper's warnings, its reading of 1xx heads
 // and of bodies cut short PHP 8.4's (streamWarnings, headRecorder).
 //
-// Known differences from curl: no HTTP/3 (Composer 2.10 asked libcurl for
+// Known differences from curl: no HTTP/3 (before Composer 2.11, Composer asked libcurl for
 // it when libcurl has it, and curl then raced QUIC against TCP; when
 // checked again, repo.packagist.org, packagist.org, api.github.com,
 // codeload.github.com, getcomposer.org and gitlab.com answered php-curl
-// over HTTP/2 and did not answer QUIC at all, so Composer 2.11 asks for
+// over HTTP/2 and did not answer QUIC at all, so since Composer 2.11 it asks for
 // HTTP/2 only, as maestro always did); a chunk-size line curl
 // reads (junk after the hex digits, such as "2x" or "2 ;ext") fails in
 // net/http's chunked reader; the C library's wording of a failed lookup

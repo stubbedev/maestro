@@ -7,7 +7,7 @@ import (
 )
 
 // MetadataMinifier::expand on version lists holding entries that are not
-// arrays, as Composer 2.10.3 runs it on PHP 8.4.25 under
+// arrays, as the pinned Composer runs it on PHP 8.4.25 under
 // ErrorHandler::register(): the JSON of the result or the error.
 func TestExpandVersions(t *testing.T) {
 	for _, c := range []struct {

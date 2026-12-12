@@ -1,5 +1,5 @@
 // Ports Symfony\Component\Finder\Glob::toRegex (symfony/finder 5.4, as
-// vendored by Composer 2.10.3), which BaseExcludeFilter uses.
+// vendored by the pinned Composer), which BaseExcludeFilter uses.
 
 package archiver
 

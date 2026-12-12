@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// Ports tests/PregTests/*Test.php of composer/pcre 2.3.2 (MIT, see
-// testdata/LICENSE-composer), the version Composer 2.10.3 locks. Tests of
+// Ports tests/PregTests/*Test.php of composer/pcre (MIT, see
+// testdata/LICENSE-composer), the version the pinned Composer locks. Tests of
 // PHP type juggling (subjects that are ints, arrays or null) have no Go
 // counterpart: the Go API takes strings.
 

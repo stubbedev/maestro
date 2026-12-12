@@ -1,5 +1,5 @@
 // Differential tests against the goldens tools/oracle/pkg/version.php
-// records by running the real Composer 2.11.0.
+// records by running the pinned Composer.
 
 package version_test
 

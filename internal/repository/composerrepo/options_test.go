@@ -11,7 +11,7 @@ import (
 // where they reach a typed parameter (strict_types): without an event
 // dispatcher, the HttpDownloader::get() of fetchFile; with one,
 // PreFileDownloadEvent::setTransportOptions() (create-project with such a
-// --repository, checked against Composer 2.10.3).
+// --repository, checked against the pinned Composer).
 func TestComposerRepository_OptionsNotArray(t *testing.T) {
 	r := newRepo(t, php.ArrayOf("url", "https://example.org", "options", "x"), createConfig(t), mock(t))
 	_, err := r.fetchFileRelative("packages.json")

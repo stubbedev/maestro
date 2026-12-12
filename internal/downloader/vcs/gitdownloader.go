@@ -609,7 +609,7 @@ func (d *GitDownloader) reapplyChanges(path string) error {
 
 // updateToCommit is updateToCommit(): checks out reference at path. Its
 // PHP result, a commit checked out in place of a missing reference, is
-// always null in Composer 2.10.
+// always null in the pinned Composer.
 func (d *GitDownloader) updateToCommit(p pkg.PackageInterface, path, reference, prettyVersion string) error {
 	if err := assertValidReference(reference); err != nil {
 		return err

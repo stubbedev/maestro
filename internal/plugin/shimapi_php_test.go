@@ -504,7 +504,7 @@ func TestShimAPI_IO(t *testing.T) {
 
 // A list-shaped setRequires throws the \ErrorException Composer's
 // ErrorHandler makes of Package::convertLinksToMap's notice; a
-// RootAliasPackage has set its own links by then (Composer 2.10.3).
+// RootAliasPackage has set its own links by then (the pinned Composer).
 func TestShimAPI_ListShapedLinks(t *testing.T) {
 	requirePHP(t)
 	withComposerRoot(t)

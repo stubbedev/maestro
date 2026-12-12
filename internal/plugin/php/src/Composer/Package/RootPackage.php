@@ -2,7 +2,7 @@
 
 /*
  * maestro's plugin shim: Composer\Package\RootPackage, reimplemented with
- * Composer 2.11.0's behaviour (docs/PLUGINS.md §4.5). See BasePackage for
+ * the pinned Composer's behaviour (docs/PLUGINS.md §4.5). See BasePackage for
  * how a Go-owned package mirrors maestro's.
  * Written for PHP 7.2.5 to 8.5.
  */

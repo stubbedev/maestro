@@ -578,7 +578,7 @@ func TestVcsRepository_RegisteredTypes(t *testing.T) {
 		}
 	}
 
-	// as in Composer 2.10.3, "forgejo" is a driver of "vcs" repositories,
+	// as in the pinned Composer, "forgejo" is a driver of "vcs" repositories,
 	// not a repository type
 	if slices.Contains(rm.RepositoryTypes(), "forgejo") {
 		t.Error("type forgejo is registered")

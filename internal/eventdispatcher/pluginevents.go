@@ -6,7 +6,7 @@
 // the packages dispatching them (internal/command, internal/downloader,
 // internal/repository, internal/resolver) sit below internal/plugin and all
 // import this package. The deprecated PostFileDownloadEvent::getPackage and
-// its constructor's Composer 2.0 calling convention exist only for PHP
+// its constructor's calling convention from before Composer 2.1 exist only for PHP
 // plugins and are left to the shim.
 
 package eventdispatcher
