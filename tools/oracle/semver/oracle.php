@@ -1,6 +1,7 @@
 <?php
 // Generates the differential goldens in internal/semver/testdata/oracle/
-// by running the real composer/semver 3.4.4 (from .ref/composer/vendor)
+// by running the real composer/semver (the version the pinned Composer
+// locks, from .ref/composer/vendor)
 // over a large generated corpus:
 //
 //   versions.json     VersionParser: normalize, normalizeBranch,
