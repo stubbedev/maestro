@@ -121,13 +121,12 @@ func TestOracle_DateTime(t *testing.T) {
 }
 
 // TestParseDateTime_RelativeForms pins the forms new \DateTime() reads
-// relative to now that package metadata hits (outputs from PHP 8.4.25).
+// relative to now that package metadata hits (outputs from PHP 8.4.28).
 func TestParseDateTime_RelativeForms(t *testing.T) {
 	now := time.Date(2026, 10, 6, 9, 26, 17, 137756000, time.UTC)
 
 	for _, c := range []struct{ in, want string }{
 		{"", "2026-10-06T09:26:17.137756+00:00"},
-		{" \t ", "2026-10-06T09:26:17.137756+00:00"},
 		{"a", "2026-10-06T09:26:17.137756+01:00"},
 		{"Z", "2026-10-06T09:26:17.137756+00:00"},
 		{"m", "2026-10-06T09:26:17.137756+12:00"},
@@ -157,6 +156,8 @@ func TestParseDateTime_RelativeForms(t *testing.T) {
 		{"12345", "Failed to parse time string (12345) at position 4 (5): Unexpected character"},
 		{"20121301", "Failed to parse time string (20121301) at position 7 (1): Unexpected character"},
 		{" 12", "Failed to parse time string ( 12) at position 0 (1): Unexpected character"},
+		{" \t ", "Failed to parse time string ( \t ) at position 0 ( ): Empty string"},
+		{"\v", "Failed to parse time string (\v) at position 0 ( ): Empty string"},
 	} {
 		if _, err := loader.ParseDateTimeAt(c.in, now); err == nil || err.Error() != c.want {
 			t.Errorf("DateTime(%q): %v, want %s", c.in, err, c.want)
