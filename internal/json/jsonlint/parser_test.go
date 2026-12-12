@@ -1,15 +1,17 @@
 package jsonlint
 
 // Ports tests/JsonParserTest.php and tests/Utf8ValidatorTest.php of
-// seld/jsonlint 1.12.2. The two tests of the PHP < 7.1 "_empty_" key
+// seld/jsonlint 1.12.3. The two tests of the PHP < 7.1 "_empty_" key
 // (testDetectsKeyOverridesWithEmpty, testDuplicateKeysWithEmpty) are skipped
 // there on PHP 8 and have no port.
 
 import (
 	"errors"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/maestro/internal/php"
 )
@@ -152,6 +154,85 @@ func TestJsonParser_AvoidLeakingInfoForInvalidFiles(t *testing.T) {
 func TestJsonParser_ParsesMultiInARow(t *testing.T) {
 	for _, input := range validJSON {
 		assertDecodes(t, input, 0, input)
+	}
+}
+
+func TestJsonParser_ParsingTimeScalesLinearly(t *testing.T) {
+	repeatJoined := func(n int, item, sep string) string {
+		return strings.TrimSuffix(strings.Repeat(item+sep, n), sep)
+	}
+	cases := []struct {
+		name      string
+		generator func(n int) string
+		size      int
+	}{
+		{"nested objects", func(n int) string { return strings.Repeat(`{"a":`, n) + "1" + strings.Repeat("}", n) }, 5000},
+		{"nested arrays", func(n int) string { return strings.Repeat("[", n) + "1" + strings.Repeat("]", n) }, 5000},
+		{"flat array", func(n int) string { return "[" + repeatJoined(n, "1", ",") + "]" }, 10000},
+		{"flat array of strings", func(n int) string { return "[" + repeatJoined(n, `"s"`, ", ") + "]" }, 10000},
+		{"flat object", func(n int) string {
+			members := make([]string, n)
+			for i := range members {
+				members[i] = `"k` + strconv.Itoa(i+1) + `": 1`
+			}
+			return "{" + strings.Join(members, ", ") + "}"
+		}, 10000},
+	}
+	parseBoth := func(t *testing.T, input string) time.Duration {
+		t.Helper()
+		start := time.Now()
+		for _, flags := range []int{0, ParseToAssoc} {
+			if _, err := Parse(input, flags); err != nil {
+				t.Fatalf("Parse(flags %d): %v", flags, err)
+			}
+		}
+		return time.Since(start)
+	}
+	fastest := func(t *testing.T, input string) time.Duration {
+		t.Helper()
+		best := parseBoth(t, input)
+		for range 2 {
+			best = min(best, parseBoth(t, input))
+		}
+		return best
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			small := fastest(t, c.generator(c.size))
+			large := fastest(t, c.generator(c.size*4))
+			if ratio := float64(large) / float64(small); ratio >= 8 {
+				t.Errorf("4x the input took %.1fx the time (%v vs %v), want linear", ratio, large, small)
+			}
+		})
+	}
+}
+
+func TestJsonParser_ParsesDeeplyNestedInputs(t *testing.T) {
+	const depth = 20000
+
+	objects, err := Parse(strings.Repeat(`{"a":`, depth)+"1"+strings.Repeat("}", depth), 0)
+	if err != nil {
+		t.Fatalf("nested objects: %v", err)
+	}
+	arrays, err := Parse(strings.Repeat("[", depth)+"1"+strings.Repeat("]", depth), 0)
+	if err != nil {
+		t.Fatalf("nested arrays: %v", err)
+	}
+
+	for i := range depth {
+		o, ok := objects.(*php.Object)
+		if !ok {
+			t.Fatalf("depth %d: object is %T", i, objects)
+		}
+		objects, _ = o.Get("a")
+		a, ok := arrays.(*php.Array)
+		if !ok {
+			t.Fatalf("depth %d: array is %T", i, arrays)
+		}
+		arrays, _ = a.GetKey(php.IntKey(0))
+	}
+	if objects != int64(1) || arrays != int64(1) {
+		t.Errorf("innermost values = %#v, %#v, want 1, 1", objects, arrays)
 	}
 }
 

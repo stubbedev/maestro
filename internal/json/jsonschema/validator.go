@@ -1,4 +1,4 @@
-// Package jsonschema ports the subset of justinrainbow/json-schema 6.14.0
+// Package jsonschema ports the subset of justinrainbow/json-schema 6.16.0
 // (JsonSchema\Validator in its default, draft-04 mode) that Composer
 // exercises: src/JsonSchema/Validator.php, Constraints/BaseConstraint.php,
 // Constraints/Constraint.php, Constraints/SchemaConstraint.php,
@@ -47,8 +47,9 @@ const ErrorDocumentValidation = 1
 // Validator is JsonSchema\Validator. It is not safe for concurrent use.
 type Validator struct {
 	retrieve   Retriever
-	schemas    map[string]any // SchemaStorage::$schemas
-	loaded     map[string]any // UriRetriever::$schemaCache
+	schemas    map[string]any         // SchemaStorage::$schemas
+	anchors    map[string]*php.Object // SchemaStorage::$anchors
+	loaded     map[string]any         // UriRetriever::$schemaCache
 	regexps    map[string]*php.Regexp
 	segs       []string // the property paths of the current depth
 	noEmbedded bool
@@ -56,7 +57,7 @@ type Validator struct {
 
 // NewValidator returns a Validator resolving external $refs with retrieve.
 func NewValidator(retrieve Retriever) *Validator {
-	return &Validator{retrieve: retrieve, schemas: map[string]any{}, loaded: map[string]any{}}
+	return &Validator{retrieve: retrieve, schemas: map[string]any{}, anchors: map[string]*php.Object{}, loaded: map[string]any{}}
 }
 
 // Validate ports Validator::validate($data, $schema) followed by

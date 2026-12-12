@@ -2,6 +2,7 @@ package jsonschema
 
 import (
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 
@@ -78,6 +79,14 @@ func TestResolveURI(t *testing.T) {
 		{"https://other/x", "file:///a", "https://other/x"},
 		{"", "file:///a", "file:///a"},
 		{"b.json#/x", "http://h", "http://h/b.json#/x"},
+		{"", "file:///a#frag", "file:///a"},
+		{"#x", "urn:example:root", "urn:example:root#x"},
+		{"#x", "urn:example:root#old", "urn:example:root#x"},
+		{"../../../x.json", "http://h/a/b", "http://h/x.json"},
+		{"../../x.json", "file:///a/b.json", "file:///x.json"},
+		{"b.json", "http://h/a?q=1", "http://h/b.json"},
+		{"#f", "http://h/a?q=1", "http://h/a?q=1#f"},
+		{"?r=2", "http://h/a?q=1#g", "http://h/a?r=2"},
 	}
 	for _, c := range cases {
 		if got, _ := resolveURI(c.uri, c.base, true); got != c.want {
@@ -132,6 +141,79 @@ func TestValidatorNestedIDsChangeTheBaseURI(t *testing.T) {
 	if err != nil || len(errs) != 1 || errs[0].Message != "String value found, but an integer is required" {
 		t.Fatalf("got %+v, %v", errs, err)
 	}
+}
+
+func validationMessages(t *testing.T, schemaText, docText string) []string {
+	t.Helper()
+	schema, err := php.JSONDecode(schemaText, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := php.JSONDecode(docText, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	errs, err := NewValidator(nil).Validate(doc, schema)
+	if err != nil {
+		t.Fatalf("Validate(%s, %s): %v", docText, schemaText, err)
+	}
+	messages := make([]string, len(errs))
+	for i, e := range errs {
+		messages[i] = e.Property + ": " + e.Message
+	}
+
+	return messages
+}
+
+func assertMessages(t *testing.T, got []string, want ...string) {
+	t.Helper()
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestValidatorEnumDoesNotMatchNumericStringsToNumbers(t *testing.T) {
+	schema := `{"properties":{"x":{"enum":[1, "2", 3.5]}}}`
+	for _, doc := range []string{`{"x":1}`, `{"x":1.0}`, `{"x":"2"}`, `{"x":3.5}`} {
+		assertMessages(t, validationMessages(t, schema, doc))
+	}
+	for _, doc := range []string{`{"x":"1"}`, `{"x":2}`, `{"x":"3.5"}`} {
+		assertMessages(t, validationMessages(t, schema, doc), "x: Does not have a value in the enumeration [1,\"2\",3.5]")
+	}
+}
+
+func TestValidatorAdditionalItemsRecheckKeepsItemsErrorsOnlyWhenBothFail(t *testing.T) {
+	schema := `{"properties":{"x":{"items":{"type":"integer"},"additionalItems":{"type":"string"}}}}`
+	assertMessages(t, validationMessages(t, schema, `{"x":["a", 1, "b"]}`))
+	assertMessages(t, validationMessages(t, schema, `{"x":["a", true, "b", null]}`),
+		"x[1]: Boolean value found, but an integer is required",
+		"x[3]: NULL value found, but an integer is required",
+	)
+}
+
+func TestValidatorResolvesPlainNameFragmentIDs(t *testing.T) {
+	schema := `{"definitions":{"a":{"id":"#int","type":"integer"}},"properties":{"x":{"$ref":"#int"}}}`
+	assertMessages(t, validationMessages(t, schema, `{"x":1}`))
+	assertMessages(t, validationMessages(t, schema, `{"x":"s"}`), "x: String value found, but an integer is required")
+}
+
+func TestValidatorResolvesDraft201909Anchors(t *testing.T) {
+	schema := `{"$schema":"https://json-schema.org/draft/2019-09/schema","$defs":{"a":{"$anchor":"int","type":"integer"}},"properties":{"x":{"$ref":"#int"}}}`
+	assertMessages(t, validationMessages(t, schema, `{"x":"s"}`), "x: String value found, but an integer is required")
+}
+
+func TestValidatorUnknownAnchorFails(t *testing.T) {
+	schema, _ := php.JSONDecode(`{"properties":{"x":{"$ref":"#nope"}}}`, false)
+	doc, _ := php.JSONDecode(`{"x":1}`, false)
+	_, err := NewValidator(nil).Validate(doc, schema)
+	if err == nil || err.Error() != "File: internal://provided-schema/ is found, but could not resolve anchor: #nope" {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestValidatorDraft201909RefResolvesAgainstSiblingID(t *testing.T) {
+	schema := `{"$schema":"https://json-schema.org/draft/2019-09/schema","$id":"http://example.com/root.json","$defs":{"b":{"$id":"http://example.com/other/item.json","type":"integer"}},"properties":{"x":{"$id":"http://example.com/other/","$ref":"item.json"}}}`
+	assertMessages(t, validationMessages(t, schema, `{"x":"s"}`), "x: String value found, but an integer is required")
 }
 
 func TestValidatorLengthCountsIllFormedSubsequencesOnce(t *testing.T) {

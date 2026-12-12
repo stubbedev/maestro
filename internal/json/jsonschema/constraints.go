@@ -2,7 +2,7 @@
 // TypeConstraint.php, ObjectConstraint.php, CollectionConstraint.php,
 // StringConstraint.php, NumberConstraint.php, EnumConstraint.php,
 // ConstConstraint.php and TypeCheck/{StrictTypeCheck,LooseTypeCheck}.php of
-// justinrainbow/json-schema 6.14.0, in the default check mode.
+// justinrainbow/json-schema 6.16.0, in the default check mode.
 //
 // Every check takes the errors of the constraint instance PHP would be
 // running ("$this->errors", from start on) appended to errs, and returns
@@ -755,31 +755,27 @@ func (v *Validator) validateItems(errs []Error, value *php.Array, schema *php.Ob
 	if !ok || items == true {
 		return errs
 	}
-	start := len(errs)
 
 	if itemsObj, ok := items.(*php.Object); ok {
 		// just one type definition for the whole array
 		additionalItems, hasAdditional := sget(schema, "additionalItems")
-		var secondErrors []Error
-		hasSecond := false
 		for k, val := range value.All() {
-			initErrors := len(errs)
+			initCount := len(errs)
 
 			// First check if its defined in "items"
 			errs = v.checkUndefined(errs, val, itemsObj, p, phpKey(k))
 
 			// Recheck with "additionalItems" if the first test fails
-			if initErrors < len(errs) && hasAdditional && additionalItems != false {
-				secondErrors = append(secondErrors[:0], errs[start:]...)
-				hasSecond = true
+			if initCount < len(errs) && hasAdditional && additionalItems != false {
+				secondCount := len(errs)
 				errs = v.checkUndefined(errs, val, additionalItems, p, phpKey(k))
-			}
 
-			// Reset errors if needed
-			if hasSecond && start+len(secondErrors) < len(errs) {
-				errs = append(errs[:start], secondErrors...)
-			} else if hasSecond && start+len(secondErrors) == len(errs) {
-				errs = errs[:initErrors]
+				// Keep the errors of "items" only if "additionalItems" also fails
+				if secondCount < len(errs) {
+					errs = errs[:secondCount]
+				} else {
+					errs = errs[:initCount]
+				}
 			}
 		}
 
@@ -974,17 +970,9 @@ func (v *Validator) checkEnum(errs []Error, element any, schema *php.Object, p d
 	}
 
 	enum, _ := schema.Get("enum")
-	typ := gettype(element)
 	found := false
 	each(enum, func(_ key, e any) {
-		if found {
-			return
-		}
-		if typ == gettype(e) && isEqual(element, e) {
-			found = true
-			return
-		}
-		if isNumericValue(element) && isNumericValue(e) && isEqual(php.ToFloat(element), php.ToFloat(e)) {
+		if !found && isEqual(element, e) {
 			found = true
 		}
 	})
@@ -993,14 +981,6 @@ func (v *Validator) checkEnum(errs []Error, element any, schema *php.Object, p d
 	}
 
 	return append(errs, v.newError(errEnum, p, php.ArrayOf("enum", enum)))
-}
-
-func gettype(v any) string {
-	if _, ok := v.(undefined); ok {
-		return "object"
-	}
-
-	return php.GetType(v)
 }
 
 // checkConst ports Constraint::checkConst and ConstConstraint::check.
