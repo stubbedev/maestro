@@ -374,9 +374,11 @@ func (a *Application) doRunComposer(in console.Input, out console.Output, cio *i
 			commandName == "" || commandName == "list" || commandName == "help" ||
 			(commandName == "_complete" && !isNonAllowedRoot))
 
-	// $rawCommandName !== $commandName: null (no command) never equals a
-	// string, false never equals a string.
-	mayNeedScriptCommand := mayNeedPluginCommand || commandName == "run-script" || rawCommandName == "" || commandNameFalse || rawCommandName != commandName
+	// scripts can't override an exact built-in name or alias, so only
+	// abbreviations and unknown names need them; null (no command) is not
+	// a string, and false never equals one.
+	mayNeedScriptCommand := mayNeedPluginCommand || commandName == "run-script" ||
+		(rawCommandName != "" && (commandNameFalse || rawCommandName != commandName) && !a.Has(rawCommandName))
 
 	if mayNeedPluginCommand && !a.disablePluginsByDefault && !a.hasPluginCommands {
 		// at this point plugins are needed, so if we are running as root and it is not allowed we need to prompt
@@ -768,7 +770,9 @@ func (a *Application) addScriptCommands(cio *io.ConsoleIO) error {
 		}
 
 		var c *composer.Composer
-		if !projectLoaderRegistered {
+		// with --no-scripts no project code may run, so script classes
+		// are not loaded
+		if !projectLoaderRegistered && !a.disableScriptsByDefault {
 			projectLoaderRegistered = true
 			// Composer registers the project's autoloader here, for
 			// command class scripts; only the plugin runtime needs it.
@@ -785,7 +789,7 @@ func (a *Application) addScriptCommands(cio *io.ConsoleIO) error {
 		}
 
 		var cmd console.Commander
-		if class, ok := value.(string); ok {
+		if class, ok := value.(string); ok && !a.disableScriptsByDefault {
 			if c == nil {
 				c = a.composer
 			}

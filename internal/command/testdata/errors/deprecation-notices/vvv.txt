@@ -1,4 +1,4 @@
-Running 2.11.3 (2026-11-24 10:14:18) with PHP @PHP@ on @OS@
+Running 2.11.4 (2026-12-09 16:36:26) with PHP @PHP@ on @OS@
 Reading ./composer.json (@DIR@/p/composer.json)
 Loading config file ./composer.json (@DIR@/p/composer.json)
 Checked CA file @CAFILE@: valid
@@ -6,7 +6,6 @@ Executing command (CWD): 'git' '--version'
 Executing command (@DIR@/p): 'git' 'branch' '-a' '--no-color' '--no-abbrev' '-v'
 Executing command (@DIR@/p): 'git' 'describe' '--exact-match' '--tags'
 Executing command (@DIR@/p): 'git' 'rev-list' '--no-commit-header' '--format=%H' '-n1' 'HEAD' '--no-show-signature'
-Executing command (@DIR@/p): 'hg' 'branch'
 Executing command (@DIR@/p): 'fossil' 'branch' 'list'
 Executing command (@DIR@/p): 'fossil' 'tag' 'list'
 Executing command (@DIR@/p): 'svn' 'info' '--xml'
@@ -15,16 +14,16 @@ Deprecation Notice: The `composer` script name is reserved for internal use, ple
 Stack trace:
  @COMPOSER@/src/Composer/Package/Loader/ArrayLoader.php:281
  @COMPOSER@/src/Composer/Package/Loader/ArrayLoader.php:80
- @COMPOSER@/src/Composer/Package/Loader/RootPackageLoader.php:134
+ @COMPOSER@/src/Composer/Package/Loader/RootPackageLoader.php:136
  @COMPOSER@/src/Composer/Factory.php:401
  @COMPOSER@/src/Composer/Factory.php:638
- @COMPOSER@/src/Composer/Console/Application.php:680
- @COMPOSER@/src/Composer/Command/BaseCommand.php:131
- @COMPOSER@/src/Composer/Command/BaseCommand.php:242
+ @COMPOSER@/src/Composer/Console/Application.php:684
+ @COMPOSER@/src/Composer/Command/BaseCommand.php:132
+ @COMPOSER@/src/Composer/Command/BaseCommand.php:243
  @COMPOSER@/vendor/symfony/console/Command/Command.php:264
  @COMPOSER@/vendor/symfony/console/Application.php:1040
  @COMPOSER@/vendor/symfony/console/Application.php:301
- @COMPOSER@/src/Composer/Console/Application.php:504
+ @COMPOSER@/src/Composer/Console/Application.php:508
  @COMPOSER@/src/Composer/Console/Application.php:169
  @COMPOSER@/vendor/symfony/console/Application.php:171
  @COMPOSER@/src/Composer/Console/Application.php:142
@@ -33,16 +32,16 @@ Deprecation Notice: The `php` script name is reserved for internal use, please a
 Stack trace:
  @COMPOSER@/src/Composer/Package/Loader/ArrayLoader.php:281
  @COMPOSER@/src/Composer/Package/Loader/ArrayLoader.php:80
- @COMPOSER@/src/Composer/Package/Loader/RootPackageLoader.php:134
+ @COMPOSER@/src/Composer/Package/Loader/RootPackageLoader.php:136
  @COMPOSER@/src/Composer/Factory.php:401
  @COMPOSER@/src/Composer/Factory.php:638
- @COMPOSER@/src/Composer/Console/Application.php:680
- @COMPOSER@/src/Composer/Command/BaseCommand.php:131
- @COMPOSER@/src/Composer/Command/BaseCommand.php:242
+ @COMPOSER@/src/Composer/Console/Application.php:684
+ @COMPOSER@/src/Composer/Command/BaseCommand.php:132
+ @COMPOSER@/src/Composer/Command/BaseCommand.php:243
  @COMPOSER@/vendor/symfony/console/Command/Command.php:264
  @COMPOSER@/vendor/symfony/console/Application.php:1040
  @COMPOSER@/vendor/symfony/console/Application.php:301
- @COMPOSER@/src/Composer/Console/Application.php:504
+ @COMPOSER@/src/Composer/Console/Application.php:508
  @COMPOSER@/src/Composer/Console/Application.php:169
  @COMPOSER@/vendor/symfony/console/Application.php:171
  @COMPOSER@/src/Composer/Console/Application.php:142
@@ -53,13 +52,13 @@ Stack trace:
  @COMPOSER@/src/Composer/Factory.php:594
  @COMPOSER@/src/Composer/Factory.php:426
  @COMPOSER@/src/Composer/Factory.php:638
- @COMPOSER@/src/Composer/Console/Application.php:680
- @COMPOSER@/src/Composer/Command/BaseCommand.php:131
- @COMPOSER@/src/Composer/Command/BaseCommand.php:242
+ @COMPOSER@/src/Composer/Console/Application.php:684
+ @COMPOSER@/src/Composer/Command/BaseCommand.php:132
+ @COMPOSER@/src/Composer/Command/BaseCommand.php:243
  @COMPOSER@/vendor/symfony/console/Command/Command.php:264
  @COMPOSER@/vendor/symfony/console/Application.php:1040
  @COMPOSER@/vendor/symfony/console/Application.php:301
- @COMPOSER@/src/Composer/Console/Application.php:504
+ @COMPOSER@/src/Composer/Console/Application.php:508
  @COMPOSER@/src/Composer/Console/Application.php:169
  @COMPOSER@/vendor/symfony/console/Application.php:171
  @COMPOSER@/src/Composer/Console/Application.php:142
@@ -77,7 +76,7 @@ Stack trace:
  @COMPOSER@/vendor/symfony/console/Command/Command.php:298
  @COMPOSER@/vendor/symfony/console/Application.php:1040
  @COMPOSER@/vendor/symfony/console/Application.php:301
- @COMPOSER@/src/Composer/Console/Application.php:504
+ @COMPOSER@/src/Composer/Console/Application.php:508
  @COMPOSER@/src/Composer/Console/Application.php:169
  @COMPOSER@/vendor/symfony/console/Application.php:171
  @COMPOSER@/src/Composer/Console/Application.php:142
@@ -92,7 +91,7 @@ Stack trace:
  @COMPOSER@/vendor/symfony/console/Command/Command.php:298
  @COMPOSER@/vendor/symfony/console/Application.php:1040
  @COMPOSER@/vendor/symfony/console/Application.php:301
- @COMPOSER@/src/Composer/Console/Application.php:504
+ @COMPOSER@/src/Composer/Console/Application.php:508
  @COMPOSER@/src/Composer/Console/Application.php:169
  @COMPOSER@/vendor/symfony/console/Application.php:171
  @COMPOSER@/src/Composer/Console/Application.php:142
@@ -102,7 +101,6 @@ Loading config file ./composer.json (@DIR@/p/composer.json)
 Executing command (.): 'git' 'branch' '-a' '--no-color' '--no-abbrev' '-v'
 Executing command (.): 'git' 'describe' '--exact-match' '--tags'
 Executing command (.): 'git' 'rev-list' '--no-commit-header' '--format=%H' '-n1' 'HEAD' '--no-show-signature'
-Executing command (.): 'hg' 'branch'
 Executing command (.): 'fossil' 'branch' 'list'
 Executing command (.): 'fossil' 'tag' 'list'
 Executing command (.): 'svn' 'info' '--xml'
@@ -111,15 +109,15 @@ Deprecation Notice: The `composer` script name is reserved for internal use, ple
 Stack trace:
  @COMPOSER@/src/Composer/Package/Loader/ArrayLoader.php:281
  @COMPOSER@/src/Composer/Package/Loader/ArrayLoader.php:80
- @COMPOSER@/src/Composer/Package/Loader/RootPackageLoader.php:134
+ @COMPOSER@/src/Composer/Package/Loader/RootPackageLoader.php:136
  @COMPOSER@/src/Composer/Factory.php:401
  @COMPOSER@/src/Composer/Factory.php:638
- @COMPOSER@/src/Composer/Command/BaseCommand.php:317
+ @COMPOSER@/src/Composer/Command/BaseCommand.php:318
  @COMPOSER@/src/Composer/Command/ValidateCommand.php:92
  @COMPOSER@/vendor/symfony/console/Command/Command.php:298
  @COMPOSER@/vendor/symfony/console/Application.php:1040
  @COMPOSER@/vendor/symfony/console/Application.php:301
- @COMPOSER@/src/Composer/Console/Application.php:504
+ @COMPOSER@/src/Composer/Console/Application.php:508
  @COMPOSER@/src/Composer/Console/Application.php:169
  @COMPOSER@/vendor/symfony/console/Application.php:171
  @COMPOSER@/src/Composer/Console/Application.php:142
@@ -128,15 +126,15 @@ Deprecation Notice: The `php` script name is reserved for internal use, please a
 Stack trace:
  @COMPOSER@/src/Composer/Package/Loader/ArrayLoader.php:281
  @COMPOSER@/src/Composer/Package/Loader/ArrayLoader.php:80
- @COMPOSER@/src/Composer/Package/Loader/RootPackageLoader.php:134
+ @COMPOSER@/src/Composer/Package/Loader/RootPackageLoader.php:136
  @COMPOSER@/src/Composer/Factory.php:401
  @COMPOSER@/src/Composer/Factory.php:638
- @COMPOSER@/src/Composer/Command/BaseCommand.php:317
+ @COMPOSER@/src/Composer/Command/BaseCommand.php:318
  @COMPOSER@/src/Composer/Command/ValidateCommand.php:92
  @COMPOSER@/vendor/symfony/console/Command/Command.php:298
  @COMPOSER@/vendor/symfony/console/Application.php:1040
  @COMPOSER@/vendor/symfony/console/Application.php:301
- @COMPOSER@/src/Composer/Console/Application.php:504
+ @COMPOSER@/src/Composer/Console/Application.php:508
  @COMPOSER@/src/Composer/Console/Application.php:169
  @COMPOSER@/vendor/symfony/console/Application.php:171
  @COMPOSER@/src/Composer/Console/Application.php:142
@@ -147,12 +145,12 @@ Stack trace:
  @COMPOSER@/src/Composer/Factory.php:594
  @COMPOSER@/src/Composer/Factory.php:426
  @COMPOSER@/src/Composer/Factory.php:638
- @COMPOSER@/src/Composer/Command/BaseCommand.php:317
+ @COMPOSER@/src/Composer/Command/BaseCommand.php:318
  @COMPOSER@/src/Composer/Command/ValidateCommand.php:92
  @COMPOSER@/vendor/symfony/console/Command/Command.php:298
  @COMPOSER@/vendor/symfony/console/Application.php:1040
  @COMPOSER@/vendor/symfony/console/Application.php:301
- @COMPOSER@/src/Composer/Console/Application.php:504
+ @COMPOSER@/src/Composer/Console/Application.php:508
  @COMPOSER@/src/Composer/Console/Application.php:169
  @COMPOSER@/vendor/symfony/console/Application.php:171
  @COMPOSER@/src/Composer/Console/Application.php:142

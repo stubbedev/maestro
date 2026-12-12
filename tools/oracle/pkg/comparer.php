@@ -5,10 +5,12 @@
 // A tree is a list of [path, kind, content] with kind "file", "dir",
 // "link", "unreadable" (a file nobody may read: run it as another user
 // than root) or "hardlink" (in the update tree, a hard link to the source
-// tree's file at content).
+// tree's file at content). Comparer lists the trees in the directory order
+// tools/oracle/environment.php pins, not the filesystem's.
 //
 // Run: php tools/oracle/pkg/comparer.php
 require __DIR__.'/common.php';
+require __DIR__.'/../environment.php';
 
 use Composer\Package\Comparer\Comparer;
 use Composer\Util\Filesystem;
@@ -112,4 +114,5 @@ $fixed = [
 foreach ($fixed as $name => [$source, $update]) {
     $cases[$name] = compare_trees($source, $update);
 }
+OracleEnvironment::assertRead('comparer.php', OracleEnvironment::READDIR);
 write_golden($root.'/internal/pkg/comparer/testdata/oracle/comparer.json', $cases);

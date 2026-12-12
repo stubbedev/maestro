@@ -77,6 +77,13 @@ func NormalizeStability(stability string) (string, error) {
 		"\", expected one of stable, RC, beta, alpha or dev"}
 }
 
+// IsValid ports isValid($version): whether Normalize accepts version.
+func (p VersionParser) IsValid(version string) bool {
+	_, err := p.Normalize(version)
+
+	return err == nil
+}
+
 // Normalize ports normalize($version): it normalizes a version string to be
 // able to perform comparisons on it. Errors are *UnexpectedValueError.
 func (p VersionParser) Normalize(version string) (string, error) {
@@ -492,7 +499,7 @@ func (p VersionParser) parseConstraint(constraint string) ([2]ConstraintInterfac
 	if op != StrOpEQ && op != StrOpEQAlt && stabilityModifier != "" && ParseStability(version) == StabilityStable {
 		version += "-" + stabilityModifier
 	} else if op == StrOpLT || op == StrOpGE {
-		if !matchDashModifier(php.Strtolower(versionString)) && !strings.HasPrefix(versionString, "dev-") {
+		if !matchDashModifier(versionString) && !strings.HasPrefix(versionString, "dev-") {
 			version += "-dev"
 		}
 	}

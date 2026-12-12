@@ -69,6 +69,22 @@ func TestCheckPlatformReqsCommand_ExceptionThrownIfNoLockfileFound(t *testing.T)
 	gbAssertSame(t, "No lockfile found. Unable to read locked packages", err.Error())
 }
 
+func TestCheckPlatformReqsCommand_PackageDataIsEscapedAndSanitized(t *testing.T) {
+	commandtest.InitTempComposer(t, `{"require": {"ext-foobar": "^0.3 || dev-\u001b[31m<fg=foo>x"}}`, nil, nil, true)
+
+	packages := gbPkgs(commandtest.GetPackage(t, "ext-foobar", "2.3.4"))
+	commandtest.CreateInstalledJSON(t, packages, nil, true)
+	commandtest.CreateComposerLock(t, packages, nil)
+
+	appTester := gbRun(t, gbParams("command", "check-platform-reqs"))
+	if appTester.StatusCode() != 1 {
+		t.Errorf("status %d, want 1", appTester.StatusCode())
+	}
+	output := appTester.Display(true)
+	gbNotContains(t, output, "\x1B")
+	gbContains(t, output, "requires ext-foobar (^0.3 || dev-<fg=foo>x)")
+}
+
 func TestCheckPlatformReqsCommand_FailedPlatformRequirement(t *testing.T) {
 	commandtest.InitTempComposer(t, `{"require": {"ext-foobar": "^0.3"}, "require-dev": {"ext-barbaz": "^2.3"}}`, nil, nil, true)
 

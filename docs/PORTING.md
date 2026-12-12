@@ -1,6 +1,6 @@
 # maestro and Composer
 
-maestro is a Go port of Composer 2.11.3 and a drop-in replacement for it:
+maestro is a Go port of Composer 2.11.4 and a drop-in replacement for it:
 anything that drives Composer (people, CI, scripts, plugins, other tools)
 works unchanged against maestro. It never runs or embeds composer.phar.
 `php` is only used where Composer itself executes PHP code on the project's
@@ -208,12 +208,13 @@ at the pinned release:
 
 | Path | What |
 | --- | --- |
-| `.ref/composer` | composer/composer at tag 2.11.3 (`internal/upstream`), with `vendor/` installed (`--no-dev`) |
+| `.ref/composer` | composer/composer at tag 2.11.4 (`internal/upstream`), with `vendor/` installed (`--no-dev`) |
 | `.ref/semver` | composer/semver |
 | `.ref/class-map-generator` | composer/class-map-generator |
 | `.ref/spdx-licenses` | composer/spdx-licenses |
 | `.ref/metadata-minifier` | composer/metadata-minifier |
 | `.ref/jsonlint` | seld/jsonlint |
+| `.ref/symfony-console` | symfony/console (its tests; `tools/oracle/console/table.php` reads `Tests/Helper/TableTest.php`) |
 
 The libraries are checked out at the versions Composer's composer.lock
 pins, and so are the others Composer ships, ported from
@@ -264,11 +265,18 @@ Taking a release in:
    PHPUnit test or fixture in its Go port and `testdata/`.
 3. Regenerate what is generated from Composer's sources when they changed:
    the oracles' goldens (`tools/oracle/<package>`), the shim's vendored
-   libraries (`tools/shimvendor`) and its API stubs and parity golden
-   (`tools/shimgen`). Then run `just shim-lines` (`tools/shimlines`),
+   libraries (`tools/shimvendor`) and its API stubs, parity golden and
+   method body record (`tools/shimgen`); bring every method body it marks
+   `unreviewed` in `internal/plugin/testdata/apibodies.txt` in line with the
+   release, then replace `unreviewed` with the release's version
+   (docs/PLUGINS.md §9.2). Then run `just shim-lines` (`tools/shimlines`),
    which fails on every `@line` annotation of the shim whose line in
    Composer's source no longer makes the annotated call, naming the line
    where that call now is; correct those numbers.
+   Copy the CA bundle Composer ships,
+   `.ref/composer/vendor/composer/ca-bundle/res/cacert.pem`, over
+   `internal/util/http/res/cacert.pem`; `TestCaBundle_FollowsComposer`
+   fails while the two differ.
 4. `just check`, then `just e2e`, which compares maestro with the new
    release's phar.
 
@@ -366,7 +374,7 @@ These change frozen behaviour on purpose; nothing else may.
    removal, and the last binary removed takes it away.
 8. **The `list` banner** (also a bare `maestro`), like deviation 6, says
    which tool runs: maestro's logo and `Maestro version X (Composer
-   2.11.3 compatible)` replace Composer's logo and long version, decorated
+   2.11.4 compatible)` replace Composer's logo and long version, decorated
    or not, piped or not. Only the banner changes: the usage, options and
    commands below it, `list --raw` and `list --format=json|xml|md` stay
    Composer's (`TestHelp_List` and the e2e tests compare all of it but the
@@ -739,7 +747,7 @@ Cycle-breaking decisions already made:
    files read-only and answer questions on stdin; see
    `tools/oracle/errors/errors.sh`.
 3. **End to end.** `cmd/maestro` tests (`MAESTRO_E2E=1`) run real Composer
-   2.11.3 (a pinned phar, downloaded into the test cache with a checksum
+   2.11.4 (a pinned phar, downloaded into the test cache with a checksum
    check, never shipped) and maestro on the same projects and compare
    exit codes, frozen output, lock files and vendor trees. They run on
    Linux and on Windows (`.github/workflows/e2e.yml`, weekly and on
@@ -789,6 +797,36 @@ Tests must pass on every CI machine, not just the one that recorded them:
   `TestTestdataNamesNoMachine` (`internal/testutil`) fails on a home
   directory or an installed package's path (`/nix/store/...`, Homebrew's)
   in any testdata.
+- Goldens describe no machine's PHP either. What Composer reads of the
+  PHP and machine running it is pinned in `tools/oracle/environment.php`,
+  whose functions and constants stand in for the ones Composer names
+  unqualified from its namespaces: the loaded extensions and php.ini files
+  of the resolver's problem messages (`extension_loaded()`,
+  `php_ini_loaded_file()`, `php_ini_scanned_files()`), the PHP version
+  `VersionSelector` recommends `ext-` requirements by, `PHP_OS` for
+  `Factory`'s cache directory, and the order `Comparer` lists a directory
+  in (byte order, not the filesystem's). `Factory::useXdg()` looks for
+  `/etc/xdg` through a callable string, which no namespace intercepts, so
+  `tools/oracle/config/factory.php` runs its directory cases with file
+  access confined to the checkout and its scratch directory, where
+  `/etc/xdg` does not exist. A script fails the recording when Composer
+  never read what it pins. The goldens record the pinned values the Go
+  tests need: `solve.json` the extension and php.ini lists, `version.json`
+  the PHP version, `factory.json` `etcXdg`.
+- Where each oracle is recorded (all from the repository root):
+
+  | Recorded in | Oracles (`tools/oracle/...`) | Why |
+  | --- | --- | --- |
+  | the dev container (`just shell`) or the flake's dev shell: both write the same bytes | `advisory`, `autoload`, `classmap/{corpus,files,helpers,random}.php`, `command/help.sh`, `composerrepo`, `config/*`, `console/*` but `descriptor.php`, `http`, `installer`, `json/*`, `phperr`, `plugin`, `pkg/{comparer,pkg,providers,version}.php`, `repository/*`, `resolver/solve.php`, `semver/*`, `spdx`, `util/*` | they read nothing of the PHP running them but what `environment.php` pins |
+  | the flake's dev shell | `php/*` (`funcs`, `values`, `preg_*`), `command/{mbwidth,reltime}.php`, `pkg/{datetime,datetime_abbr,loader}.php`, `console/descriptor.php`, `archiver` | their subject is the PHP build itself, which `flake.lock` pins and the dev image (`php:8.4-cli`) does not: PCRE2 (the image's PHP bundles 10.44, the flake's links 10.48), timelib and mbstring tables, libxml2's serialisation behind the XML descriptor, the bz2 extension (the flake's PHP has none, and the archiver test expects "Can not compress to tar.bz2 format") and the zlib and libzip encoders. They reach it through internal classes (`DOMDocument`, `PharData`, `DateTime`) and the extensions' libraries, which no namespace replaces. `pkg/datetime.php` and `pkg/loader.php` also record the moment they ran, which the Go tests replay. |
+  | the flake's dev shell, with several PHP builds | `platform/generate.sh` | records what the platform probe sees in each build, on purpose |
+  | Docker, one `php:<version>-cli` image per PHP version | `classmap/versions.sh` | each PHP version's tokenizer is the subject |
+  | the flake's dev shell, with the network | `resolver/record.php` (its platform is fixed in `resolver/common.php`), `php/preg_capture.sh` | they download packages and dev dependencies |
+  | the flake's dev shell | `errors/errors.sh` | it runs Composer and maestro; `testutil.NormalizeOracle` replaces the php details of the machine |
+
+  `classmap/generate.php` follows the directory order of the checkout it
+  scans (Symfony Finder in class-map-generator), so its class maps come out
+  in another order from another clone; the Go test does not depend on it.
 - Where Composer follows readdir order, maestro does too
   (`util.ReadDirOrder`). Tests compare such results without depending on
   order, or build fixtures whose order is fixed. The live PHP oracles stay
@@ -809,9 +847,9 @@ on it. The justfile drives it: `just test` (with `MAESTRO_PHP_TESTS=1`;
 arguments go to `go test`, e.g. `just test ./internal/config -run X`),
 `just vet`, `just lint`, `just deadcode`, `just tidy-check`, `just build`,
 `just check` (vet, lint, deadcode, tidy-check, test, build),
-`just test-race`, `just e2e` and `just shell`. Oracles that run Composer's
-PHP from `.ref/` and other tools run in the flake's dev shell
-(`nix develop -c bash -c '...'` from the repo root). CI
+`just test-race`, `just e2e` and `just shell`. Other tools run in the
+flake's dev shell (`nix develop -c bash -c '...'` from the repo root);
+"Where each oracle is recorded" above says where the oracles run. CI
 (`.github/workflows/ci.yml`) runs the tests on Linux and macOS, and on
 Windows in shards.
 
@@ -878,7 +916,7 @@ optimises with (docs/BENCHMARKS.md).
 | --- | --- |
 | `tools/oracle/<package>` | generates the goldens of differential tests from `.ref/` |
 | `tools/shimvendor` | vendors the PHP libraries Composer's phar ships into the shim (`internal/plugin/php/lib`) |
-| `tools/shimgen` | generates the shim's API-parity stubs and golden from Composer's `src/` |
+| `tools/shimgen` | generates the shim's API-parity stubs and golden, and records its mirrored method bodies, from Composer's `src/` |
 | `tools/shimlines` | checks the shim's `@line` annotations against Composer's `src/` (`just shim-lines`) |
 | `tools/fetchdists` | downloads real dist archives for the store's differential test |
 | `tools/deadcode` | fails on functions nothing reaches (`just deadcode`, CI) |

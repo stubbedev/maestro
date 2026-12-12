@@ -3,7 +3,9 @@
 package loader_test
 
 import (
+	"maps"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/stubbedev/maestro/internal/php"
@@ -16,7 +18,20 @@ import (
 
 type repositoryManagerStub struct{}
 
-func (repositoryManagerStub) AddDefaultRepositories() error { return nil }
+func (repositoryManagerStub) AddDefaultRepositories(map[string][]string) error { return nil }
+
+// recordingRepositoryManager keeps the root required branches it is given.
+type recordingRepositoryManager struct {
+	calls            int
+	requiredBranches map[string][]string
+}
+
+func (m *recordingRepositoryManager) AddDefaultRepositories(rootRequiredBranches map[string][]string) error {
+	m.calls++
+	m.requiredBranches = rootRequiredBranches
+
+	return nil
+}
 
 type rootConfigStub struct{}
 
@@ -47,6 +62,43 @@ func loadRoot(t *testing.T, guesser loader.VersionGuesser, config *php.Array) pk
 	}
 
 	return p
+}
+
+func TestRootPackageLoader_RootRequiredBranchesArePassedToVcsRepositories(t *testing.T) {
+	keepGitEnv(t)
+
+	process := pkgtest.NewProcessExecutorMock(t)
+	process.Expects(nil, false, pkgtest.Expectation{Return: 1})
+
+	manager := &recordingRepositoryManager{}
+	_, err := loader.NewRootPackageLoader(manager, rootConfigStub{}, nil, version.NewVersionGuesser(process, nil), nil).Load(php.ArrayOf(
+		"require", php.ArrayOf(
+			"acme/lib", "dev-feature-x",
+			"acme/aliased", "dev-feature-y as 1.2.0",
+			"acme/numeric", "1.0.x-dev",
+			"acme/ref", "dev-feature-z#abcdef1",
+			"acme/or", "^2.0 || dev-next",
+			"acme/stable", "^1.0@dev",
+		),
+		"require-dev", php.ArrayOf(
+			"acme/dev-tool", "dev-wip",
+		),
+	), pkg.ClassRootPackage)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := map[string][]string{
+		"acme/lib":      {"dev-feature-x"},
+		"acme/aliased":  {"dev-feature-y"},
+		"acme/numeric":  {"1.0.9999999.9999999-dev"},
+		"acme/ref":      {"dev-feature-z"},
+		"acme/or":       {"dev-next"},
+		"acme/dev-tool": {"dev-wip"},
+	}
+	if manager.calls != 1 || !maps.EqualFunc(manager.requiredBranches, want, slices.Equal) {
+		t.Errorf("%d calls with %v, want 1 with %v", manager.calls, manager.requiredBranches, want)
+	}
 }
 
 func TestRootPackageLoader_StabilityFlagsParsing(t *testing.T) {

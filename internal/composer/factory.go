@@ -752,12 +752,19 @@ type rootRepositoryManager struct {
 	cfg *config.Config
 }
 
-func (m rootRepositoryManager) AddDefaultRepositories() error {
+func (m rootRepositoryManager) AddDefaultRepositories(rootRequiredBranches map[string][]string) error {
 	repos, err := repository.DefaultRepos(nil, m.cfg, m.rm)
 	if err != nil {
 		return err
 	}
 	for _, repo := range repos.All() {
+		vcsRepo := repo
+		if filtered, ok := repo.(*repository.FilterRepository); ok {
+			vcsRepo = filtered.Repository()
+		}
+		if v, ok := vcsRepo.(*rvcs.VcsRepository); ok {
+			v.SetRootRequiredBranches(rootRequiredBranches)
+		}
 		m.rm.AddRepository(repo)
 	}
 

@@ -57,7 +57,7 @@ var refPatterns = sync.OnceValue(func() map[string]*regexp2.Regexp {
 		"hyphen":          compileRef(`^(`+reVR+`) +- +(`+reVR+`)($)`, true),
 		"basic":           compileRef(`^(<>|!=|>=?|<=?|==?)?[`+reS+`]*(.*)`, false),
 		"simpleDev":       compileRef(`^[0-9a-zA-Z./-]+$`, false),
-		"dashModifier":    compileRef(`-`+reMod+`$`, false),
+		"dashModifier":    compileRef(`-`+reMod+`$`, true),
 		"stabilityMod":    compileRef(reMod+`(?:\+.*)?$`, true),
 		"splitOr":         compileRef(`[`+reS+`]*\|\|?[`+reS+`]*`, false),
 		"splitAnd":        compileRef(`(?<!^|as|[=>< ,]) *(?<!-)[, ](?!-) *(?!,|as|$)`, false),

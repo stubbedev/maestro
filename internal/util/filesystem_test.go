@@ -616,7 +616,7 @@ func TestFilesystem_EnsureDirectoryExists(t *testing.T) {
 		t.Skip(err)
 	}
 
-	if err := EnsureDirectoryExists(workingDir + "/broken"); err != nil || isLink(workingDir+"/broken") || !php.IsDir(workingDir+"/broken") {
+	if err := EnsureDirectoryExists(workingDir + "/broken"); err != nil || php.IsLink(workingDir+"/broken") || !php.IsDir(workingDir+"/broken") {
 		t.Errorf("EnsureDirectoryExists(broken symlink) = %v", err)
 	}
 

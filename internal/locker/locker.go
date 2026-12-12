@@ -688,21 +688,28 @@ func (l *Locker) newLockData(in LockDataInput) (*php.Array, error) {
 }
 
 // UpdateHash ports Locker::updateHash: it records the content hash of the
-// composer.json at composerJSONPath in the lock file, in place, keeping the
-// lock file's mtime. dataProcessor, when set, can change the lock data
-// before it is written. Use it only after composer.json changes that
-// cannot affect dependency resolution.
-func (l *Locker) UpdateHash(composerJSONPath string, dataProcessor func(lockData *php.Array) *php.Array) error {
+// composer.json at composerJSONPath in the lock file, in place.
+// dataProcessor, when set, can change the lock data before it is written.
+// A vendorDir ("" for none) that was up to date with the lock file is
+// touched afterwards, so that it does not look older than the rewritten
+// lock file. Use it only after composer.json changes that cannot affect
+// dependency resolution.
+func (l *Locker) UpdateHash(composerJSONPath string, dataProcessor func(lockData *php.Array) *php.Array, vendorDir string) error {
 	contents, err := os.ReadFile(composerJSONPath)
 	if err != nil {
 		return &util.RuntimeError{Message: "Unable to read " + composerJSONPath + " contents to update the lock file hash."}
 	}
 
-	var lockMtime time.Time
-	info, statErr := os.Stat(l.lockFile.Path())
-	if statErr == nil {
-		lockMtime = info.ModTime()
+	// a vendor dir older than the lock still needs an install, so leave it looking outdated
+	vendorUpToDate := false
+	if vendorDir != "" {
+		if vendorInfo, err := os.Stat(vendorDir); err == nil && vendorInfo.IsDir() {
+			if lockInfo, err := os.Stat(l.lockFile.Path()); err == nil {
+				vendorUpToDate = vendorInfo.ModTime().Unix() >= lockInfo.ModTime().Unix()
+			}
+		}
 	}
+
 	decoded, err := l.lockFile.Read()
 	if err != nil {
 		return err
@@ -725,9 +732,12 @@ func (l *Locker) UpdateHash(composerJSONPath string, dataProcessor func(lockData
 	}
 	l.lockDataCache = nil
 	l.virtualFileWritten = false
-	if statErr == nil {
-		// touch() sets both times; a failure is silenced as with @touch
-		_ = os.Chtimes(l.lockFile.Path(), lockMtime.Truncate(time.Second), lockMtime.Truncate(time.Second))
+
+	// keeps make-style "vendor: composer.lock" rules from reinstalling, see #11405
+	if vendorUpToDate {
+		// a failure is silenced as with @touch
+		now := time.Now()
+		_ = os.Chtimes(vendorDir, now, now)
 	}
 
 	return nil
@@ -852,6 +862,10 @@ func (l *Locker) packageTime(p pkg.PackageInterface) (string, error) {
 	sourceRef := p.SourceReference().S
 	if !php.ToBool(sourceRef) {
 		sourceRef = p.DistReference().S
+	}
+	// a reference starting with a dash could be parsed as an option by the commands below
+	if strings.HasPrefix(sourceRef, "-") {
+		return "", nil
 	}
 
 	var timestamp string

@@ -504,7 +504,7 @@ func TestShimAPI_IO(t *testing.T) {
 
 // A list-shaped setRequires throws the \ErrorException Composer's
 // ErrorHandler makes of Package::convertLinksToMap's notice; a
-// RootAliasPackage has set its own links by then (Composer 2.10.3).
+// RootAliasPackage has set its own links by then (the pinned Composer).
 func TestShimAPI_ListShapedLinks(t *testing.T) {
 	requirePHP(t)
 	withComposerRoot(t)
@@ -535,7 +535,7 @@ func TestShimAPI_ListShapedLinks(t *testing.T) {
 	// thrown where Composer's Package.php raises the notice (maestro's
 	// RootAliasPackage has no PHP location)
 	msg := "ErrorException: Package::setRequires must be called with a map of lowercased package name => Link object, got a indexed array, this is deprecated and you should fix your usage."
-	if got != msg+"\n/src/Composer/Package/Package.php:791\n"+msg {
+	if got != msg+"\n/src/Composer/Package/Package.php:807\n"+msg {
 		t.Errorf("got %v", got)
 	}
 	if root.Requires().Len() != 0 {

@@ -1,8 +1,10 @@
 <?php
-// Generates internal/resolver/testdata/oracle/solve.json: Composer
-// 2.11.0's update resolution (pool building with the optimizer, solving,
+// Generates internal/resolver/testdata/oracle/solve.json: the pinned
+// Composer's update resolution (pool building with the optimizer, solving,
 // the lock packages and operations, or the problem output) of the projects
-// recorded by record.php, for a few variants of each, offline.
+// recorded by record.php, for a few variants of each, offline. The PHP
+// the problem messages describe is tools/oracle/environment.php's, not the
+// one running this script, so any PHP records the same golden.
 //
 // With --bench it instead prints how long creating the pool and solving
 // the base variant take (best of 5 runs), for comparison with the Go
@@ -10,6 +12,7 @@
 //
 // Run: php tools/oracle/resolver/solve.php [--bench]
 require __DIR__.'/common.php';
+require __DIR__.'/../environment.php';
 
 use Composer\DependencyResolver\DefaultPolicy;
 use Composer\DependencyResolver\PoolOptimizer;
@@ -130,9 +133,8 @@ if (in_array('--bench', $argv, true)) {
 }
 
 $golden = [
-    // what the problem messages read from the PHP running Composer
-    'loadedExtensions' => array_map('strtolower', get_loaded_extensions()),
-    'iniFiles' => \Composer\Util\IniHelper::getAll(),
+    'loadedExtensions' => OracleEnvironment::LOADED_EXTENSIONS,
+    'iniFiles' => OracleEnvironment::INI_FILES,
     'platform' => $platform,
     'variants' => variants(),
     'results' => [],
@@ -143,13 +145,5 @@ foreach (PROJECTS as $project) {
         fwrite(STDERR, $project.' '.$variant['name'].": done\n");
     }
 }
-// The php.ini files are the machine's: the golden names placeholders,
-// which the Go test's environment reports as its ini files.
-$iniPaths = array_filter($golden['iniFiles'], static fn (string $f): bool => $f !== '');
-$placeholders = array_map(static fn (int $i): string => $i === 0 ? '@PHPINI@' : "@PHPINI-$i@", array_keys($iniPaths));
-array_walk_recursive($golden, static function (&$v) use ($iniPaths, $placeholders) {
-    if (is_string($v)) {
-        $v = str_replace($iniPaths, $placeholders, $v);
-    }
-});
+OracleEnvironment::assertRead('solve.php', OracleEnvironment::EXTENSION_LOADED, OracleEnvironment::PHP_INI_LOADED_FILE, OracleEnvironment::PHP_INI_SCANNED_FILES);
 write_golden(__DIR__.'/../../../internal/resolver/testdata/oracle/solve.json', $golden);

@@ -1,5 +1,5 @@
 // The PHP files and license Composer ships with its autoloader, embedded
-// verbatim from Composer 2.10.3: src/Composer/Autoload/ClassLoader.php,
+// verbatim from the pinned Composer: src/Composer/Autoload/ClassLoader.php,
 // src/Composer/InstalledVersions.php and LICENSE (MIT, Copyright (c) Nils
 // Adermann, Jordi Boggiano).
 

@@ -3,6 +3,8 @@
 package io
 
 import (
+	"fmt"
+
 	"github.com/stubbedev/maestro/internal/console"
 	"github.com/stubbedev/maestro/internal/php"
 )
@@ -19,24 +21,33 @@ const (
 	Debug       Verbosity = 16
 )
 
-// consoleVerbosity maps an IO verbosity to the console's
-// (ConsoleIO::$verbosityMap). An unknown level maps to 0, which the console
-// output treats as normal.
-func consoleVerbosity(v Verbosity) int {
+// consoleLevel is ConsoleIO::$verbosityMap: the console's level for v,
+// false for a value that is none of the IOInterface levels.
+func consoleLevel(v Verbosity) (console.Verbosity, bool) {
 	switch v {
 	case Quiet:
-		return console.VerbosityQuiet
+		return console.VerbosityQuiet, true
 	case Normal:
-		return console.VerbosityNormal
+		return console.VerbosityNormal, true
 	case Verbose:
-		return console.VerbosityVerbose
+		return console.VerbosityVerbose, true
 	case VeryVerbose:
-		return console.VerbosityVeryVerbose
+		return console.VerbosityVeryVerbose, true
 	case Debug:
-		return console.VerbosityDebug
+		return console.VerbosityDebug, true
 	}
 
-	return 0
+	return 0, false
+}
+
+// consoleVerbosity is consoleLevel for a level that must be defined.
+func consoleVerbosity(v Verbosity) console.Verbosity {
+	level, ok := consoleLevel(v)
+	if !ok {
+		panic(fmt.Sprintf("io: undefined verbosity %d", v))
+	}
+
+	return level
 }
 
 // PSR-3 log levels (Psr\Log\LogLevel).

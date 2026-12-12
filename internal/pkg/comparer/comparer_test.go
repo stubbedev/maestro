@@ -1,5 +1,5 @@
 // Differential tests against the goldens tools/oracle/pkg/comparer.php
-// records by running Composer 2.10.3's Comparer on the same trees.
+// records by running the pinned Composer's Comparer on the same trees.
 
 package comparer_test
 

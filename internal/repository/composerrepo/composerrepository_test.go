@@ -248,7 +248,7 @@ func securityAdvisoriesPostOptions(names ...string) *php.Array {
 		"header", php.ListOf("Content-type: application/x-www-form-urlencoded"),
 		"timeout", 10,
 		"content", php.HTTPBuildQuery(pairs...),
-	))
+	), "idempotent", true)
 }
 
 func TestComposerRepository_GetSecurityAdvisoriesAssertRepositoryHttpOptionsAreUsed(t *testing.T) {
@@ -661,7 +661,7 @@ func TestComposerRepository_GetFilterUsesApiUrlInsteadOfSummary(t *testing.T) {
 				"header", php.ListOf("Content-type: application/json"),
 				"timeout", 10,
 				"content", expectedAPIRequestBody,
-			)),
+			), "idempotent", true),
 			Body: encode(t, php.ArrayOf("filter", php.ArrayOf("malware", php.ListOf(php.ArrayOf(
 				"package", "evil/pkg",
 				"constraint", "*",

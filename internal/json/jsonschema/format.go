@@ -1,6 +1,6 @@
 // Ports src/JsonSchema/Constraints/FormatConstraint.php,
 // Tool/Validator/UriValidator.php, Tool/Validator/RelativeReferenceValidator.php
-// and Rfc3339.php of justinrainbow/json-schema 6.14.0, with the parts of
+// and Rfc3339.php of justinrainbow/json-schema 6.16.0, with the parts of
 // PHP's ext/filter (FILTER_VALIDATE_EMAIL, FILTER_VALIDATE_IP) and
 // DateTime::createFromFormat they rely on.
 

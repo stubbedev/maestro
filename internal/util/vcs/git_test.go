@@ -14,6 +14,7 @@ import (
 
 	"github.com/stubbedev/maestro/internal/io"
 	"github.com/stubbedev/maestro/internal/php"
+	"github.com/stubbedev/maestro/internal/semver"
 	"github.com/stubbedev/maestro/internal/util"
 	"github.com/stubbedev/maestro/internal/util/http/httpmock"
 	"github.com/stubbedev/maestro/internal/util/processmock"
@@ -358,6 +359,103 @@ func TestGit_SyncMirrorSanitizesUrlEvenAfterFailedUpdate(t *testing.T) {
 	}
 
 	assertComplete(t, f.process)
+}
+
+func TestGit_RunCommandAcceptsValidSshUrls(t *testing.T) {
+	for _, url := range []string{
+		"ssh://git@example.com:2222/acme/repo.git",
+		"ssh://git@example.com/acme/repo.git",
+		"ssh://git@[::1]:2222/acme/repo.git",
+		"ssh://git@[2001:db8::1]/acme/repo.git",
+		"ssh://git@example.com/acme/re:po.git",
+		"ssh://example.com/acme/repo@v1:x.git",
+	} {
+		t.Run(url, func(t *testing.T) {
+			f := newGitFixture(mockConfig("ssh"))
+			f.process.Expects([]processmock.Expectation{processmock.Shell("git command")}, true, nil)
+
+			callable := func(cmdURL string) util.Command {
+				if cmdURL != url {
+					t.Errorf("url %q, want %q", cmdURL, url)
+				}
+
+				return util.ShellCmd("git command")
+			}
+
+			if err := f.git.RunCommand([]CommandFunc{callable}, url, "", true, nil); err != nil {
+				t.Fatal(err)
+			}
+			assertComplete(t, f.process)
+		})
+	}
+}
+
+func TestGit_RunCommandRejectsSshUrlsWithoutPortNumber(t *testing.T) {
+	for _, url := range []string{
+		"ssh://git@example.com:acme/repo.git",
+		"ssh://git@[::1]:acme/repo.git",
+		"ssh://git@example.com:22abc/acme/repo.git",
+	} {
+		t.Run(url, func(t *testing.T) {
+			f := newGitFixture(mockConfig("ssh"))
+			callable := func(string) util.Command { return util.ShellCmd("git command") }
+
+			err := f.git.RunCommand([]CommandFunc{callable}, url, "", true, nil)
+			if _, ok := errors.AsType[*util.InvalidArgumentError](err); !ok || !strings.Contains(err.Error(), `ssh URLs should have a port number after ":"`) {
+				t.Fatalf("got %v", err)
+			}
+		})
+	}
+}
+
+func TestGit_CleanEnvDisablesRepositoryFsmonitor(t *testing.T) {
+	process := util.NewProcessExecutor(nil)
+	SetVersion("", false)
+	t.Cleanup(func() { SetVersion("", false) })
+	version, found, err := GetVersion(process)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if atLeast, _ := semver.VersionCompareOp(version, "2.31.0", ">="); !found || !atLeast {
+		t.Skip("git 2.31+ is required")
+	}
+
+	for _, name := range []string{"GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0", "GIT_TERMINAL_PROMPT", "GIT_ASKPASS", "LANGUAGE", "GIT_DIR", "GIT_WORK_TREE"} {
+		t.Setenv(name, "")
+		util.ClearEnv(name)
+	}
+
+	dir := t.TempDir()
+	marker := strings.ReplaceAll(dir, `\`, "/") + "/marker"
+	repo := dir + "/repo"
+	if err := os.Mkdir(repo, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(repo+"/file", []byte("a"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	for _, command := range [][]string{{"git", "init", "-q"}, {"git", "add", "file"}, {"git", "config", "core.fsmonitor", "touch " + marker}} {
+		var output string
+		if code, err := process.Execute(util.Cmd(command...), &output, repo); err != nil || code != 0 {
+			t.Fatalf("%v: %d %v", command, code, err)
+		}
+	}
+
+	for range 2 {
+		if err := CleanEnv(process); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if count, _ := util.GetEnv("GIT_CONFIG_COUNT"); count != "1" {
+		t.Errorf("GIT_CONFIG_COUNT = %q, want 1", count)
+	}
+	var output string
+	if code, err := process.Execute(util.Cmd("git", "status", "--porcelain"), &output, repo); err != nil || code != 0 {
+		t.Fatalf("git status: %d %v", code, err)
+	}
+	if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the fsmonitor command ran: %v", err)
+	}
 }
 
 // The tests below cover Git.php paths GitTest leaves out.

@@ -95,22 +95,19 @@ func (p *VersionParser) ParseNameVersionPairs(pairs []string) []NameVersionPair 
 }
 
 // IsUpgrade ports VersionParser::isUpgrade: whether going from one
-// normalized version to the other is an upgrade (dev versions always are).
+// normalized version to the other is an upgrade (onto a dev version always
+// is, off one never is).
 func IsUpgrade(normalizedFrom, normalizedTo string) (bool, error) {
 	if normalizedFrom == normalizedTo {
 		return true, nil
 	}
 
-	if isDefaultBranchName(normalizedFrom) {
-		normalizedFrom = DefaultBranchAlias
-	}
-
-	if isDefaultBranchName(normalizedTo) {
-		normalizedTo = DefaultBranchAlias
-	}
-
-	if strings.HasPrefix(normalizedFrom, "dev-") || strings.HasPrefix(normalizedTo, "dev-") {
+	// dev branches cannot be ordered, so moving onto one is an upgrade and off one a downgrade
+	if strings.HasPrefix(normalizedTo, "dev-") {
 		return true, nil
+	}
+	if strings.HasPrefix(normalizedFrom, "dev-") {
+		return false, nil
 	}
 
 	sorted, err := semver.Semver.Sort([]string{normalizedTo, normalizedFrom})
@@ -121,12 +118,8 @@ func IsUpgrade(normalizedFrom, normalizedTo string) (bool, error) {
 	return sorted[0] == normalizedFrom, nil
 }
 
-func isDefaultBranchName(v string) bool {
-	return v == "dev-master" || v == "dev-trunk" || v == "dev-default"
-}
-
 // PlatformPackageRegex is PlatformRepository::PLATFORM_PACKAGE_REGEX.
-const PlatformPackageRegex = `{^(?:php(?:-64bit|-ipv6|-zts|-debug)?|hhvm|(?:ext|lib)-[a-z0-9](?:[_.-]?[a-z0-9]+)*|composer(?:-(?:plugin|runtime)-api)?)$}iD`
+const PlatformPackageRegex = `{^(?:php(?:-64bit|-ipv6|-zts|-debug)?|hhvm|(?:ext|lib)-[a-z0-9](?:[_.-]?[a-z0-9]++)*+|composer(?:-(?:plugin|runtime)-api)?)$}iD`
 
 // PlatformPackageRegexp is PlatformPackageRegex compiled, for callers that
 // must see the PcreException Preg::isMatch throws when the engine gives up

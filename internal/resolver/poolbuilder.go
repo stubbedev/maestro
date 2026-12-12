@@ -786,12 +786,24 @@ patterns:
 		case strings.Contains(pattern, "*"):
 			b.io.WriteError(`<warning>Pattern "`+pattern+`" listed for update does not match any locked packages.</warning>`, true, io.Normal)
 		default:
-			b.io.WriteError(`<warning>Package "`+pattern+`" listed for update is not locked.</warning>`, true, io.Normal)
+			m, err := nameAtVersion.Match(pattern)
+			if err != nil {
+				return err
+			}
+			if m != nil {
+				b.io.WriteError(`<warning>Package "`+pattern+`" listed for update is not locked. Did you mean "`+m.Get(1)+":"+m.Get(2)+`"?</warning>`, true, io.Normal)
+			} else {
+				b.io.WriteError(`<warning>Package "`+pattern+`" listed for update is not locked.</warning>`, true, io.Normal)
+			}
 		}
 	}
 
 	return nil
 }
+
+// nameAtVersion matches a name@version argument, which may have been meant
+// as name:version.
+var nameAtVersion = php.MustCompile(`{^([^@]+)@(v?\d.*)$}`)
 
 // unlockPackage ports unlockPackage: it reverts the decision to use a
 // locked package if a partial update with transitive dependencies found

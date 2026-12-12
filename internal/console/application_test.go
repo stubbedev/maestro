@@ -860,7 +860,7 @@ func TestApplication_Run(t *testing.T) {
 
 	for _, c := range []struct {
 		param     Param
-		verbosity int
+		verbosity Verbosity
 	}{
 		{P("--verbose", true), VerbosityVerbose},
 		{P("--verbose", 1), VerbosityVerbose},

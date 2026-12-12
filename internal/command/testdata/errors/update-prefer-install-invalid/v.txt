@@ -1,18 +1,18 @@
 Composer could not detect the root package (acme/app) version, defaulting to '1.0.0'. See https://getcomposer.org/root-version
 
-In BaseCommand.php line 366:
+In BaseCommand.php line 367:
                                                                        
   [UnexpectedValueException]                                           
   --prefer-install accepts one of "dist", "source" or "auto", got foo  
                                                                        
 
 Exception trace:
-  at @COMPOSER@/src/Composer/Command/BaseCommand.php:366
- Composer\Command\BaseCommand->getPreferredInstallOptions() at @COMPOSER@/src/Composer/Command/UpdateCommand.php:259
+  at @COMPOSER@/src/Composer/Command/BaseCommand.php:367
+ Composer\Command\BaseCommand->getPreferredInstallOptions() at @COMPOSER@/src/Composer/Command/UpdateCommand.php:261
  Composer\Command\UpdateCommand->execute() at @COMPOSER@/vendor/symfony/console/Command/Command.php:298
  Symfony\Component\Console\Command\Command->run() at @COMPOSER@/vendor/symfony/console/Application.php:1040
  Symfony\Component\Console\Application->doRunCommand() at @COMPOSER@/vendor/symfony/console/Application.php:301
- Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:504
+ Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:508
  Composer\Console\Application->doRunComposer() at @COMPOSER@/src/Composer/Console/Application.php:169
  Composer\Console\Application->doRun() at @COMPOSER@/vendor/symfony/console/Application.php:171
  Symfony\Component\Console\Application->run() at @COMPOSER@/src/Composer/Console/Application.php:142

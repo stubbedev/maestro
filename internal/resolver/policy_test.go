@@ -332,6 +332,68 @@ func TestDefaultPolicy_SelectLowest(t *testing.T) {
 	assertSelected(t, ids(packageA1), policy.SelectPreferredPackages(pool, ids(packageA1, packageA2), ""))
 }
 
+// replaceLink is new Link($source, $target, new Constraint('==', '1.0'), Link::TYPE_REPLACE).
+func replaceLink(source, target string) *pkg.Link {
+	return newLink(source, target, semver.NewConstraintOp(semver.OpEQ, "1.0"), pkg.TypeReplace)
+}
+
+// collisionPool is new Pool() of packages, then filler packages up to id
+// 209, then last as id 210: ids 1 and 2 against 1 and 210 give PHP cache
+// keys that collided when the required package was appended without a
+// separator ('1.2' + '10up/pkg' and '1.210' + 'up/pkg').
+func collisionPool(t *testing.T, last pkg.PackageInterface, packages ...pkg.PackageInterface) *Pool {
+	t.Helper()
+	for i := len(packages) + 1; i <= 209; i++ {
+		packages = append(packages, getPackage(t, "filler/pkg-"+php.ToString(int64(i)), "1.0"))
+	}
+
+	return NewPool(append(packages, last), nil, nil)
+}
+
+func TestDefaultPolicy_ResultCacheKeyDoesNotCollideWithNumericPrefixedVendorName(t *testing.T) {
+	pkg1 := getPackage(t, "other/replacer", "1.0")
+	pkg1.SetReplaces(pkg.LinksOf(replaceLink("other/replacer", "10up/pkg"), replaceLink("other/replacer", "up/pkg")))
+	pkg2 := getPackage(t, "10up/replacer", "1.0")
+	pkg2.SetReplaces(pkg.LinksOf(replaceLink("10up/replacer", "10up/pkg")))
+	pkg210 := getPackage(t, "zzz/replacer", "1.0")
+	pkg210.SetReplaces(pkg.LinksOf(replaceLink("zzz/replacer", "up/pkg")))
+
+	pool := collisionPool(t, pkg210, pkg1, pkg2)
+	policy := NewDefaultPolicy(false, false, nil)
+
+	assertSelected(t, []int32{2, 1}, policy.SelectPreferredPackages(pool, []int32{1, 2}, "10up/pkg"))
+	assertSelected(t, []int32{1, 210}, policy.SelectPreferredPackages(pool, []int32{1, 210}, "up/pkg"))
+}
+
+func TestDefaultPolicy_SortingCacheKeyDoesNotCollideWithNumericPrefixedVendorName(t *testing.T) {
+	pkg1 := getPackage(t, "other/replacer", "2.0")
+	pkg1.SetReplaces(pkg.LinksOf(replaceLink("other/replacer", "10up/pkg"), replaceLink("other/replacer", "up/pkg")))
+	pkg2 := getPackage(t, "10up/replacer", "1.0")
+	pkg2.SetReplaces(pkg.LinksOf(replaceLink("10up/replacer", "10up/pkg")))
+	pkg3 := getPackage(t, "other/replacer", "1.0")
+	pkg3.SetReplaces(pkg.LinksOf(replaceLink("other/replacer", "10up/pkg"), replaceLink("other/replacer", "up/pkg")))
+	pkg210 := getPackage(t, "zzz/replacer", "1.0")
+	pkg210.SetReplaces(pkg.LinksOf(replaceLink("zzz/replacer", "up/pkg")))
+
+	pool := collisionPool(t, pkg210, pkg1, pkg2, pkg3)
+	policy := NewDefaultPolicy(false, false, nil)
+
+	assertSelected(t, []int32{2, 1}, policy.SelectPreferredPackages(pool, []int32{1, 2, 3}, "10up/pkg"))
+	assertSelected(t, []int32{1, 210}, policy.SelectPreferredPackages(pool, []int32{1, 210}, "up/pkg"))
+}
+
+func TestDefaultPolicy_WithinGroupSortingCacheKeyDoesNotCollideWithNumericPrefixedVendorName(t *testing.T) {
+	pkg1 := getPackage(t, "pkg/foo", "dev-a")
+	pkg2 := pkg.NewAliasPackage(getPackage(t, "pkg/foo", "dev-origin"), "dev-b", "dev-b")
+	pkg3 := getPackage(t, "extra/pkg", "1.0")
+
+	pool := collisionPool(t, getPackage(t, "pkg/foo", "dev-c"), pkg1, pkg2, pkg3)
+	policy := NewDefaultPolicy(false, false, nil)
+
+	assertSelected(t, []int32{2, 3}, policy.SelectPreferredPackages(pool, []int32{1, 2, 3}, "10up/pkg"))
+	assertSelected(t, []int32{1}, policy.SelectPreferredPackages(pool, []int32{1, 210}, "up/pkg"))
+}
+
 func TestTransaction_TransactionGenerationAndSorting(t *testing.T) {
 	packageA := getPackage(t, "a/a", "dev-master")
 	packageAalias := getAliasPackage(t, packageA, "1.0.x-dev")

@@ -358,6 +358,10 @@ func (a *ArchiveDownloader) moveIntoPlace(p pkg.PackageInterface, extracted, pat
 		}
 
 		if len(contentDir) == 1 && php.IsDir(contentDir[0]) {
+			// unwrapping a symlink would make the package dir point anywhere on the filesystem
+			if php.IsLink(contentDir[0]) {
+				return topLevelSymlinkError(p)
+			}
 			from = contentDir[0]
 		}
 	}
@@ -370,6 +374,12 @@ func (a *ArchiveDownloader) moveIntoPlace(p pkg.PackageInterface, extracted, pat
 
 	// only one dir in the archive, extract its contents out of it
 	return a.renameRecursively(p, from, path)
+}
+
+// topLevelSymlinkError is install()'s refusal of an archive whose single
+// top-level entry is a symlink.
+func topLevelSymlinkError(p pkg.PackageInterface) error {
+	return &util.RuntimeError{Message: "Installing " + p.String() + " failed as its archive contains a single top-level symlink instead of a directory, invalid package."}
 }
 
 // renameRecursively is install()'s $renameRecursively: renames (and merges
@@ -387,7 +397,7 @@ func (a *ArchiveDownloader) renameRecursively(p pkg.PackageInterface, from, to s
 		target := to + "/" + baseName(file)
 
 		if php.IsDir(target) {
-			if !php.IsDir(file) {
+			if !php.IsDir(file) || php.IsLink(file) {
 				return &util.RuntimeError{Message: "Installing " + p.String() + " would lead to overwriting the " + target + " directory with a file from the package, invalid operation."}
 			}
 

@@ -1,4 +1,4 @@
-Running 2.11.3 (2026-11-24 10:14:18) with PHP @PHP@ on @OS@
+Running 2.11.4 (2026-12-09 16:36:26) with PHP @PHP@ on @OS@
 Reading ./composer.json (@DIR@/p/composer.json)
 Loading config file ./composer.json (@DIR@/p/composer.json)
 Checked CA file @CAFILE@: valid
@@ -6,7 +6,6 @@ Executing command (CWD): 'git' '--version'
 Executing command (@DIR@/p): 'git' 'branch' '-a' '--no-color' '--no-abbrev' '-v'
 Executing command (@DIR@/p): 'git' 'describe' '--exact-match' '--tags'
 Executing command (@DIR@/p): 'git' 'rev-list' '--no-commit-header' '--format=%H' '-n1' 'HEAD' '--no-show-signature'
-Executing command (@DIR@/p): 'hg' 'branch'
 Executing command (@DIR@/p): 'fossil' 'branch' 'list'
 Executing command (@DIR@/p): 'fossil' 'tag' 'list'
 Executing command (@DIR@/p): 'svn' 'info' '--xml'
@@ -15,7 +14,7 @@ Failed to initialize global composer: Composer could not find the config file: @
 
 Loading composer repositories with package information
 File x.zip doesn't seem to hold a package
-Built pool in 0.00064992904663086s
+Built pool in 0.0010199546813965s
 Running security advisory pool filter.
 Running filter list pool filter.
 Running pool optimizer.

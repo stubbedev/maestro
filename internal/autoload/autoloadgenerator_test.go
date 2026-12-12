@@ -117,6 +117,24 @@ func TestAutoloadGenerator_VendorDirSameAsWorkingDir(t *testing.T) {
 	e.assertAutoloadFiles("classmap3", e.vendorDir+"/composer", "classmap")
 }
 
+func TestAutoloadGenerator_RootPackageAutoloadingFromVendorDir(t *testing.T) {
+	e := setUp(t)
+	p := newRoot("root/a")
+	p.SetAutoload(arr("psr-4", arr("", "composer-test-autoload/")))
+	e.packages()
+
+	e.mkdir(e.vendorDir + "/composer")
+	e.dump(p, false, "VendorDirPsr4")
+
+	got, err := os.ReadFile(e.vendorDir + "/composer/autoload_static.php")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "public static $fallbackDirsPsr4 = array (\n        0 => __DIR__ . '/..',\n    );"; !strings.Contains(string(got), want) {
+		t.Errorf("autoload_static.php does not contain %q:\n%s", want, got)
+	}
+}
+
 func TestAutoloadGenerator_RootPackageAutoloadingAlternativeVendorDir(t *testing.T) {
 	e := setUp(t)
 	p := newRoot("root/a")

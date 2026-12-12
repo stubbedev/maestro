@@ -160,6 +160,85 @@ func TestApplication_ScriptCommandTakesPriorityOverAbbreviatedBuiltinCommand(t *
 	}
 }
 
+// scriptClassProbe records whether the Application asked the plugin
+// runtime to load the project's code for a script command class.
+type scriptClassProbe struct {
+	composer.PluginManager
+
+	loaderRegistered bool
+	classLooked      bool
+}
+
+func (p *scriptClassProbe) RegisterProjectLoader(*composer.Composer) error {
+	p.loaderRegistered = true
+
+	return nil
+}
+
+func (p *scriptClassProbe) ScriptCommand(*composer.Composer, io.IO, string, string) (console.Commander, bool, error) {
+	p.classLooked = true
+
+	return nil, false, nil
+}
+
+func TestApplication_ScriptCommandClassLoading(t *testing.T) {
+	xdebugWarnOff(t)
+	if !command.HasScriptAliasCommand() {
+		t.Skip("ScriptAliasCommand not registered yet")
+	}
+
+	type scriptClassCase struct {
+		name         string
+		params       []console.Param
+		expectLoaded bool
+	}
+	var cases []scriptClassCase
+	for _, params := range [][]console.Param{nil, {console.P("command", "list")}, {console.P("command", "help")}, {console.P("command", "info")}, {console.P("command", "valid")}} {
+		name := "bare"
+		if params != nil {
+			name = params[0].Value.(string)
+		}
+		cases = append(cases, scriptClassCase{"no-scripts " + name, append(params, console.P("--no-scripts", true)), false})
+	}
+	cases = append(cases,
+		scriptClassCase{"alias", []console.Param{console.P("command", "info")}, false},
+		scriptClassCase{"full name", []console.Param{console.P("command", "show")}, false},
+		scriptClassCase{"list", []console.Param{console.P("command", "list")}, true},
+		scriptClassCase{"abbreviation", []console.Param{console.P("command", "valid")}, true},
+	)
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := commandtest.InitTempComposer(t, `{"autoload": {"psr-4": {"ScriptClassProbe\\": "src/"}}, "scripts": {"probe-cmd": "ScriptClassProbe\\ProbeCommand"}}`, nil, nil, true)
+			if err := os.Mkdir(filepath.Join(dir, "src"), 0o777); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "src", "ProbeCommand.php"), []byte(`<?php namespace ScriptClassProbe; class ProbeCommand extends \Symfony\Component\Console\Command\Command {}`), 0o666); err != nil {
+				t.Fatal(err)
+			}
+
+			application := commandtest.NewApplication()
+			application.SetAutoExit(false)
+			application.SetCatchExceptions(false)
+			c, err := application.GetComposer(true, nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			probe := &scriptClassProbe{PluginManager: c.PluginManager()}
+			c.SetPluginManager(probe)
+
+			out, _ := bufferedOutput()
+			if _, err := application.DoRun(arrayInput(t, tc.params...), out); err != nil {
+				t.Fatal(err)
+			}
+
+			if probe.loaderRegistered != tc.expectLoaded || probe.classLooked != tc.expectLoaded {
+				t.Errorf("project loader registered %v, script class looked up %v, want %v", probe.loaderRegistered, probe.classLooked, tc.expectLoaded)
+			}
+		})
+	}
+}
+
 type pluginCommand struct{ *console.Command }
 
 func (pluginCommand) PHPClass() string { return `Acme\Plugin\FooCommand` }

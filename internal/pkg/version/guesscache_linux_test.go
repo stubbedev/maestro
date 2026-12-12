@@ -69,7 +69,7 @@ func guessIn(t *testing.T, dir string, debug bool) *loader.VersionData {
 	t.Helper()
 	var out io.IO
 	if debug {
-		buffer, err := io.NewBufferIO("", int(console.VerbosityDebug), nil)
+		buffer, err := io.NewBufferIO("", console.VerbosityDebug, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -128,7 +128,7 @@ func TestGuessCache_ChangesForceAGuess(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-		{"git environment", func(t *testing.T, _ string) { t.Setenv("GIT_CONFIG_COUNT", "0") }},
+		{"git environment", func(t *testing.T, _ string) { t.Setenv("GIT_CONFIG_PARAMETERS", "'core.abbrev'='12'") }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := guessRepo(t)

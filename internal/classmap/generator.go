@@ -1,6 +1,6 @@
 // Ports src/ClassMapGenerator.php.
 
-// Package classmap is a port of composer/class-map-generator 1.8.0: it scans
+// Package classmap is a port of composer/class-map-generator 1.9.0: it scans
 // PHP files for the classes, interfaces, traits and enums they declare and
 // builds the class map Composer's autoloader dumps.
 //

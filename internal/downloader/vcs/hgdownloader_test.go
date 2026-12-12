@@ -3,10 +3,13 @@
 package vcs
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
 	mio "github.com/stubbedev/maestro/internal/io"
+	"github.com/stubbedev/maestro/internal/pkg"
 	"github.com/stubbedev/maestro/internal/util"
 	"github.com/stubbedev/maestro/internal/util/processmock"
 )
@@ -41,6 +44,22 @@ func TestHgDownloader_Download(t *testing.T) {
 	}, true, nil)
 
 	noError(t, run(func() (*Promise, error) { return hgDownloader(t, process, nil).Install(p, dir) }))
+	assertComplete(t, process)
+}
+
+func TestHgDownloader_DownloadToRelativePath(t *testing.T) {
+	dir := t.TempDir()
+	noError(t, os.MkdirAll(dir+"/modules/foo", 0o755))
+	t.Chdir(dir)
+	p := sourcePackage("1.0.0.0", "1.0.0", "ref", "https://mercurial.dev/l3l0/composer")
+
+	process := processmock.New()
+	process.Expects([]processmock.Expectation{
+		{Cmd: util.Cmd("hg", "clone", "--", "https://mercurial.dev/l3l0/composer", "modules/foo"), Cwd: dir},
+		{Cmd: util.Cmd("hg", "up", "--", "ref"), Cwd: util.Realpath(filepath.Join(dir, "modules", "foo"))},
+	}, true, nil)
+
+	noError(t, run(func() (*Promise, error) { return hgDownloader(t, process, nil).Install(p, "modules/foo") }))
 	assertComplete(t, process)
 }
 
@@ -89,4 +108,22 @@ func TestHgDownloader_GetInstallationSource(t *testing.T) {
 	if got := hgDownloader(t, nil, nil).InstallationSource(); got != "source" {
 		t.Fatalf("got %q", got)
 	}
+}
+
+func TestHgDownloader_InstallRejectsReferenceStartingWithDash(t *testing.T) {
+	process := processmock.New()
+	process.Expects(nil, true, nil)
+	p := sourcePackage("1.0.0.0", "1.0.0", "--foo=bar", "https://example.com/vendor/package")
+	p.SetSourceType(pkg.Str("hg"))
+
+	_, err := hgDownloader(t, process, nil).Install(p, t.TempDir()+"/path")
+	wantError[*util.RuntimeError](t, err, "Invalid source reference detected. Reference must not start with a -, given: --foo=bar")
+}
+
+func TestHgDownloader_GetCommitLogsRejectsReferenceStartingWithDash(t *testing.T) {
+	process := processmock.New()
+	process.Expects(nil, true, nil)
+
+	_, err := hgDownloader(t, process, nil).commitLogs("abcdef", "--foo=bar", t.TempDir())
+	wantError[*util.RuntimeError](t, err, "Reference must not start with a -")
 }

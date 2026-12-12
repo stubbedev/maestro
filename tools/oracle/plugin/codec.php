@@ -15,6 +15,7 @@ ini_set('display_errors', 'stderr');
 ini_set('serialize_precision', '-1');
 
 $shim = __DIR__.'/../../../internal/plugin/php';
+require __DIR__.'/../../../internal/autoload/res/ClassLoader.php';
 require $shim.'/src/Maestro/Shim/Autoloader.php';
 \Maestro\Shim\Autoloader::register($shim);
 

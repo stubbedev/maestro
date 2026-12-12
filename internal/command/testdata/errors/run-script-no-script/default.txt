@@ -1,6 +1,6 @@
 Composer could not detect the root package (acme/app) version, defaulting to '1.0.0'. See https://getcomposer.org/root-version
 
-In RunScriptCommand.php line 111:
+In RunScriptCommand.php line 112:
                                       
   Missing required argument "script"  
                                       

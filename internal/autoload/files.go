@@ -811,43 +811,36 @@ func staticProperty(value *php.Array, replacements map[string]string) string {
 }
 
 // staticReplacements are getStaticFile's strtr() pairs: the absolute
-// vendor and base dirs (also as phar://) as found in var_export()ed
-// paths, and the code for them relative to __DIR__.
+// vendor dir itself, and the vendor and base dirs (also as phar://) as
+// prefixes of var_export()ed paths, untrimmed since they end with a
+// separator when they are a filesystem root, and the code for them
+// relative to __DIR__.
 func (d *dump) staticReplacements() (map[string]string, error) {
-	staticCode := func(to string, phar bool) (string, error) {
-		code, err := util.FindShortestPathCode(d.realTarget, to, true, true, false)
-		if err != nil {
-			return "", err
-		}
-		if phar {
-			return " => 'phar://' . " + code + " . '/", nil
-		}
-
-		return " => " + code + " . '/", nil
+	vendorCode, err := util.FindShortestPathCode(d.realTarget, string(d.vendorPath), true, true, false)
+	if err != nil {
+		return nil, err
 	}
-	absoluteCode := func(path string) string {
-		code := php.VarExport(php.RtrimSet(path, `\/`) + "/")
+	baseCode, err := util.FindShortestPathCode(d.realTarget, string(d.basePath), true, true, false)
+	if err != nil {
+		return nil, err
+	}
+	absolutePathCode := func(dir string) string {
+		code := php.VarExport(dir + "/")
 
 		return " => " + code[:len(code)-1]
 	}
 
 	// The keys of strtr()'s array literal, a later equal key replacing an
 	// earlier one's value.
-	replacements := make(map[string]string, 4)
-	for _, r := range [4]struct {
-		absolute, to string
-		phar         bool
-	}{
-		{absoluteCode(d.vendorDir), string(d.vendorPath), false},
-		{absoluteCode("phar://" + d.vendorDir), string(d.vendorPath), true},
-		{absoluteCode(d.baseDir), string(d.basePath), false},
-		{absoluteCode("phar://" + d.baseDir), string(d.basePath), true},
+	replacements := make(map[string]string, 5)
+	for _, r := range [5][2]string{
+		{" => " + php.VarExport(d.vendorDir), " => " + vendorCode},
+		{absolutePathCode(d.vendorDir), " => " + vendorCode + " . '/"},
+		{absolutePathCode("phar://" + d.vendorDir), " => 'phar://' . " + vendorCode + " . '/"},
+		{absolutePathCode(d.baseDir), " => " + baseCode + " . '/"},
+		{absolutePathCode("phar://" + d.baseDir), " => 'phar://' . " + baseCode + " . '/"},
 	} {
-		code, err := staticCode(r.to, r.phar)
-		if err != nil {
-			return nil, err
-		}
-		replacements[r.absolute] = code
+		replacements[r[0]] = r[1]
 	}
 
 	return replacements, nil

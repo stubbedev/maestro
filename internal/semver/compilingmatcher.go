@@ -3,7 +3,6 @@
 package semver
 
 import (
-	"strconv"
 	"strings"
 	"sync"
 )
@@ -54,21 +53,23 @@ type compilingMatcher struct{}
 // cases, exactly as in PHP.
 var CompilingMatcher compilingMatcher
 
+// compilingMatcherCache ports $compiledCheckerCache and $resultCache,
+// keyed by operator, then constraint string, then (for results) version.
 var compilingMatcherCache = struct {
 	sync.RWMutex
-	compiled map[string]compiledMatcher
-	results  map[string]bool
+	compiled map[Op]map[string]compiledMatcher
+	results  map[Op]map[string]map[string]bool
 }{
-	compiled: map[string]compiledMatcher{},
-	results:  map[string]bool{},
+	compiled: map[Op]map[string]compiledMatcher{},
+	results:  map[Op]map[string]map[string]bool{},
 }
 
 // Clear ports CompilingMatcher::clear().
 func (compilingMatcher) Clear() {
 	c := &compilingMatcherCache
 	c.Lock()
-	c.compiled = map[string]compiledMatcher{}
-	c.results = map[string]bool{}
+	c.compiled = map[Op]map[string]compiledMatcher{}
+	c.results = map[Op]map[string]map[string]bool{}
 	c.Unlock()
 }
 
@@ -78,35 +79,30 @@ func (compilingMatcher) Clear() {
 //
 // Cache hits do not allocate.
 func (compilingMatcher) Match(constraint ConstraintInterface, operator Op, version string) bool {
-	// $resultCacheKey = $operator.$constraint.';'.$version
 	var buf [128]byte
-	key := strconv.AppendInt(buf[:0], int64(operator), 10)
-	key = appendConstraintString(key, constraint)
-	checkerKeyLen := len(key) // $cacheKey = $operator.$constraint
-	key = append(key, ';')
-	key = append(key, version...)
+	constraintString := appendConstraintString(buf[:0], constraint)
 
 	c := &compilingMatcherCache
 	c.RLock()
-	result, ok := c.results[string(key)]
+	result, ok := c.results[operator][string(constraintString)][version]
+	c.RUnlock()
 	if ok {
-		c.RUnlock()
-
 		return result
 	}
-	checker, ok := c.compiled[string(key[:checkerKeyLen])]
-	c.RUnlock()
 
-	if !ok {
-		checker = constraint.compile(operator)
-		c.Lock()
-		c.compiled[string(key[:checkerKeyLen])] = checker
-		c.Unlock()
-	}
-
-	result = checker.eval(version, strings.HasPrefix(version, "dev-"))
+	result = checker(constraint, operator, constraintString).eval(version, strings.HasPrefix(version, "dev-"))
 	c.Lock()
-	c.results[string(key)] = result
+	byConstraint := c.results[operator]
+	if byConstraint == nil {
+		byConstraint = map[string]map[string]bool{}
+		c.results[operator] = byConstraint
+	}
+	byVersion := byConstraint[string(constraintString)]
+	if byVersion == nil {
+		byVersion = map[string]bool{}
+		byConstraint[string(constraintString)] = byVersion
+	}
+	byVersion[version] = result
 	c.Unlock()
 
 	return result
@@ -119,24 +115,35 @@ func (compilingMatcher) Match(constraint ConstraintInterface, operator Op, versi
 // call the function from several goroutines at once.
 func (compilingMatcher) Matcher(constraint ConstraintInterface, operator Op) func(version string) bool {
 	var buf [128]byte
-	key := strconv.AppendInt(buf[:0], int64(operator), 10)
-	key = appendConstraintString(key, constraint)
-
-	c := &compilingMatcherCache
-	c.RLock()
-	checker, ok := c.compiled[string(key)]
-	c.RUnlock()
-
-	if !ok {
-		checker = constraint.compile(operator)
-		c.Lock()
-		c.compiled[string(key)] = checker
-		c.Unlock()
-	}
+	compiled := checker(constraint, operator, appendConstraintString(buf[:0], constraint))
 
 	return func(version string) bool {
-		return checker.eval(version, strings.HasPrefix(version, "dev-"))
+		return compiled.eval(version, strings.HasPrefix(version, "dev-"))
 	}
+}
+
+// checker returns the cached compiled checker of constraint, whose string
+// form is constraintString, for operator, compiling it on a miss.
+func checker(constraint ConstraintInterface, operator Op, constraintString []byte) compiledMatcher {
+	c := &compilingMatcherCache
+	c.RLock()
+	compiled, ok := c.compiled[operator][string(constraintString)]
+	c.RUnlock()
+	if ok {
+		return compiled
+	}
+
+	compiled = constraint.compile(operator)
+	c.Lock()
+	byConstraint := c.compiled[operator]
+	if byConstraint == nil {
+		byConstraint = map[string]compiledMatcher{}
+		c.compiled[operator] = byConstraint
+	}
+	byConstraint[string(constraintString)] = compiled
+	c.Unlock()
+
+	return compiled
 }
 
 // appendConstraintString appends (string) $constraint. It dispatches

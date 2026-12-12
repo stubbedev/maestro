@@ -8,7 +8,7 @@ import (
 	"github.com/stubbedev/maestro/internal/util"
 )
 
-// A list-shaped $links is the \ErrorException Composer 2.10.3's
+// A list-shaped $links is the \ErrorException the pinned Composer's
 // ErrorHandler throws for Package::convertLinksToMap's notice (PHP 8.4.25:
 // setRequires([new Link(...)]) under ErrorHandler::register()); a map is
 // fine.

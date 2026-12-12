@@ -255,7 +255,8 @@ func (r *PathRepository) sameGitHead(path string) (bool, error) {
 }
 
 // gitReference sets the dist reference to the commit checked out at path
-// when the reference strategy is "auto" and path is a git checkout.
+// when the reference strategy is "auto" and path is a git checkout,
+// without fetching missing objects from a promisor remote.
 func (r *PathRepository) gitReference(reference, path string, dist *php.Array) error {
 	flags, err := vcs.GetNoShowSignatureFlags(r.process)
 	if err != nil {
@@ -272,7 +273,9 @@ func (r *PathRepository) gitReference(reference, path string, dist *php.Array) e
 		return nil
 	}
 	var output string
+	lazyFetch := vcs.DisableLazyFetch()
 	code, err := r.process.Execute(util.Cmd(command...), &output, path)
+	vcs.RestoreLazyFetch(lazyFetch)
 	if err != nil || code != 0 {
 		return err
 	}

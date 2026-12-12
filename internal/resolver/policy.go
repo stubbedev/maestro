@@ -27,23 +27,17 @@ type Policy interface {
 
 // DefaultPolicy ports Composer\DependencyResolver\DefaultPolicy.
 //
-// Its caches are per pool, as in Composer (which keys them by the pool's
-// spl_object_id; PHP can reuse the id of a freed pool for a later one,
-// which these caches do not imitate).
+// Its result cache is per pool, as in Composer (which keys it by the
+// pool's spl_object_id). Composer also caches compareByPriority's results,
+// under keys that are unique, so they are the ones computing them again
+// gives, at a lower cost than looking them up.
 type DefaultPolicy struct {
 	preferStable            bool
 	preferLowest            bool
 	preferDevOverPrerelease bool
 	preferredVersions       map[string]string
-	caches                  map[*Pool]*policyCache
-}
-
-type policyCache struct {
-	// preferred is $preferredPackageResultCachePerPool[$poolId].
-	preferred map[string][]int32
-	// sortingByKey is $sortingCachePerPool[$poolId], holding only the
-	// entries whose PHP key is ambiguous (see cachedCompare).
-	sortingByKey map[string]int8
+	// caches are $preferredPackageResultCachePerPool.
+	caches map[*Pool]map[string][]int32
 }
 
 // NewDefaultPolicy is new DefaultPolicy($preferStable, $preferLowest,
@@ -55,7 +49,7 @@ func NewDefaultPolicy(preferStable, preferLowest bool, preferredVersions map[str
 		preferLowest:            preferLowest,
 		preferredVersions:       preferredVersions,
 		preferDevOverPrerelease: php.ToBool(os.Getenv("COMPOSER_PREFER_DEV_OVER_PRERELEASE")),
-		caches:                  map[*Pool]*policyCache{},
+		caches:                  map[*Pool]map[string][]int32{},
 	}
 }
 
@@ -64,7 +58,7 @@ func NewDefaultPolicy(preferStable, preferLowest bool, preferredVersions map[str
 // only remember them.
 func (p *DefaultPolicy) Fork() Policy {
 	fork := *p
-	fork.caches = map[*Pool]*policyCache{}
+	fork.caches = map[*Pool]map[string][]int32{}
 
 	return &fork
 }
@@ -108,10 +102,10 @@ func (p *DefaultPolicy) VersionCompare(a, b pkg.PackageInterface, operator strin
 	return result
 }
 
-func (p *DefaultPolicy) cache(pool *Pool) *policyCache {
+func (p *DefaultPolicy) cache(pool *Pool) map[string][]int32 {
 	c, ok := p.caches[pool]
 	if !ok {
-		c = &policyCache{preferred: map[string][]int32{}, sortingByKey: map[string]int8{}}
+		c = map[string][]int32{}
 		p.caches[pool] = c
 	}
 
@@ -130,11 +124,12 @@ func (p *DefaultPolicy) SelectPreferredPackages(pool *Pool, literals []int32, re
 		}
 		key.WriteString(strconv.Itoa(int(l)))
 	}
+	key.WriteByte(':')
 	key.WriteString(requiredPackage)
 	resultCacheKey := key.String()
 
 	cache := p.cache(pool)
-	if cached, ok := cache.preferred[resultCacheKey]; ok {
+	if cached, ok := cache[resultCacheKey]; ok {
 		return cached
 	}
 
@@ -142,7 +137,7 @@ func (p *DefaultPolicy) SelectPreferredPackages(pool *Pool, literals []int32, re
 
 	for _, nameLiterals := range packages {
 		php.SortSlice(nameLiterals.literals, func(a, b int32) int {
-			return p.cachedCompare(cache, pool, a, b, requiredPackage, true)
+			return p.CompareByPriority(pool, pool.LiteralToPackage(a), pool.LiteralToPackage(b), requiredPackage, true)
 		})
 	}
 
@@ -154,51 +149,15 @@ func (p *DefaultPolicy) SelectPreferredPackages(pool *Pool, literals []int32, re
 
 	// now sort the result across all packages to respect replaces across packages
 	php.SortSlice(selected, func(a, b int32) int {
-		return p.cachedCompare(cache, pool, a, b, requiredPackage, false)
+		return p.CompareByPriority(pool, pool.LiteralToPackage(a), pool.LiteralToPackage(b), requiredPackage, false)
 	})
 
 	if selected == nil {
 		selected = []int32{}
 	}
-	cache.preferred[resultCacheKey] = selected
+	cache[resultCacheKey] = selected
 
 	return selected
-}
-
-// cachedCompare is selectPreferredPackages' cached compareByPriority. PHP
-// keys the cache with ('i').$a.'.'.$b.$requiredPackage; that string is
-// unique unless the required package name starts with a digit, so only
-// those calls go through the cache, under the exact PHP key: for the others
-// a cached result is the one compareByPriority returns, and computing it
-// costs less than looking it up.
-func (p *DefaultPolicy) cachedCompare(cache *policyCache, pool *Pool, a, b int32, requiredPackage string, ignoreReplace bool) int {
-	if requiredPackage != "" && requiredPackage[0] >= '0' && requiredPackage[0] <= '9' {
-		key := strconv.Itoa(int(a)) + "." + strconv.Itoa(int(b)) + requiredPackage
-		if ignoreReplace {
-			key = "i" + key
-		}
-		if r, ok := cache.sortingByKey[key]; ok {
-			return int(r)
-		}
-		r := p.CompareByPriority(pool, pool.LiteralToPackage(a), pool.LiteralToPackage(b), requiredPackage, ignoreReplace)
-		cache.sortingByKey[key] = sign8(r)
-
-		return r
-	}
-
-	return p.CompareByPriority(pool, pool.LiteralToPackage(a), pool.LiteralToPackage(b), requiredPackage, ignoreReplace)
-}
-
-// sign8 stores a comparison result (-1, 0 or 1).
-func sign8(r int) int8 {
-	switch {
-	case r < 0:
-		return -1
-	case r > 0:
-		return 1
-	}
-
-	return 0
 }
 
 type nameLiterals struct {

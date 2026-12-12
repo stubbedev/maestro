@@ -1,6 +1,7 @@
 <?php
 // Generates the differential goldens in internal/semver/testdata/oracle/
-// by running the real composer/semver 3.4.4 (from .ref/composer/vendor)
+// by running the real composer/semver (the version the pinned Composer
+// locks, from .ref/composer/vendor)
 // over a large generated corpus:
 //
 //   versions.json     VersionParser: normalize, normalizeBranch,
@@ -267,7 +268,9 @@ $constraintInputs = ['', '*', '1.0@dev', '>=1.0@beta', '1.0.x-dev#abcd123', '~>1
     '~2.5.9|~2.6,>=2.6.2', '>2.0,,<=3.0', '>2.0 ||| <=3.0', ',^1@dev', '^1@dev ||', '^1.*-beta-dev', '*-dev',
     '^1.0 || ^2.0 !=2.0.1 || ^3.0 || ^4.0', '>2.0@stable || 0@dev', '1.0 - 2.0.x-dev', '00.x', '^00.1', '~0.x-dev',
     '1.x - 2.*', 'dev-foo as 1.0 || 2.0 as 1.5', '^99999999999999999999', '~9223372036854775807.1',
-    '9223372036854775807.*', '^0.9223372036854775807', '1.0 - 99999999999999999999'];
+    '9223372036854775807.*', '^0.9223372036854775807', '1.0 - 99999999999999999999', '>=1.0-RC1', '<1.2.3-rc1',
+    '>=1.2.3-Beta1', '< 0.0.0', '< 0.0.0 || ^1.0', '< 1.0 || == 1.0', '<=2.0-beta2 || <2.0-beta2',
+    '> 1.0.0 != 2.0.0 || < 1.9.0', '> 1.0.0 != 2.0.0 != 3.0.0 || < 1.5 || dev-bar'];
 for ($i = 0; $i < 6000; $i++) {
     $constraintInputs[] = constraintString();
 }

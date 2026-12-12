@@ -12,7 +12,7 @@ namespace Composer\Repository;
 
 class PlatformRepository extends \Composer\Repository\ArrayRepository
 {
-    public const PLATFORM_PACKAGE_REGEX = '{^(?:php(?:-64bit|-ipv6|-zts|-debug)?|hhvm|(?:ext|lib)-[a-z0-9](?:[_.-]?[a-z0-9]+)*|composer(?:-(?:plugin|runtime)-api)?)$}iD';
+    public const PLATFORM_PACKAGE_REGEX = '{^(?:php(?:-64bit|-ipv6|-zts|-debug)?|hhvm|(?:ext|lib)-[a-z0-9](?:[_.-]?[a-z0-9]++)*+|composer(?:-(?:plugin|runtime)-api)?)$}iD';
 
     public function __construct(array $packages = [], array $overrides = [], ?\Composer\Platform\Runtime $runtime = null, ?\Composer\Platform\HhvmDetector $hhvmDetector = null)
     {

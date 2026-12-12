@@ -78,14 +78,62 @@ class FilesystemRepository extends WritableArrayRepository
 
     public static function safelyLoadInstalledVersions(string $path): bool
     {
-        // maestro validates and reads the file as Composer does; the data
-        // is null when the file is not a valid installed.php.
-        $data = Rpc::call('repo.safelyLoadInstalledVersions', [$path]);
+        $data = self::safelyReadInstalledVersions($path);
         if ($data === null) {
             return false;
         }
         \Composer\InstalledVersions::reload($data);
 
         return true;
+    }
+
+    /**
+     * Registering a class loader for a vendor dir makes InstalledVersions include that dir's installed.php
+     * on the next lookup, so this pre-fills its cache with validated data to avoid running the file
+     *
+     * @internal
+     */
+    public static function primeInstalledVersionsForVendorDir(string $vendorDir): void
+    {
+        $vendorDir = strtr($vendorDir, '\\', '/');
+        if (!is_file($vendorDir.'/composer/installed.php')) {
+            return;
+        }
+
+        $reflProp = new \ReflectionProperty(\Composer\InstalledVersions::class, 'installedByVendor');
+        if (\PHP_VERSION_ID < 80100) {
+            $reflProp->setAccessible(true);
+        }
+
+        $installedByVendor = $reflProp->getValue();
+        if (!is_array($installedByVendor) || isset($installedByVendor[$vendorDir])) {
+            return;
+        }
+
+        $installedByVendor[$vendorDir] = self::safelyReadInstalledVersions($vendorDir.'/composer/installed.php') ?? [
+            'root' => [
+                'name' => '__root__',
+                'pretty_version' => '1.0.0+no-version-set',
+                'version' => '1.0.0.0',
+                'reference' => null,
+                'type' => 'library',
+                'install_path' => $vendorDir.'/../',
+                'aliases' => [],
+                'dev' => false,
+            ],
+            'versions' => [],
+        ];
+        $reflProp->setValue(null, $installedByVendor);
+    }
+
+    /**
+     * maestro validates and reads the file as Composer does; the data is
+     * null when the file is not a valid installed.php.
+     *
+     * @return array<mixed>|null
+     */
+    private static function safelyReadInstalledVersions(string $path): ?array
+    {
+        return Rpc::call('repo.safelyLoadInstalledVersions', [$path]);
     }
 }

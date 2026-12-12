@@ -405,19 +405,20 @@ func TestInstaller_SlowIntegration(t *testing.T) {
 	t.Setenv("COMPOSER_POOL_OPTIMIZER", "0")
 	for _, test := range loadIntegrationTests(t, "installer-slow/") {
 		t.Run(test.file, func(t *testing.T) {
-			doTestIntegration(t, test, test.expectOutput, slowFixtureExtensions)
+			doTestIntegration(t, test, test.expectOutput, fixtureExtensions)
 		})
 	}
 }
 
-// slowFixtureExtensions are the dummy extensions the slow fixtures run
+// fixtureExtensions are the dummy extensions the integration fixtures run
 // with. Every platform package is fixed in the request, so the number of
-// extensions shifts the ids of the pool's packages, and
-// github-issues-7665.test's learned rules are listed in the order of
-// their literals as strings ("-123" sorts before "-45-67"): its expected
-// output holds for a PHP with at least 12 more extensions than the
-// recorded PHP 8.4 build (Composer's CI has them).
-const slowFixtureExtensions = 30
+// extensions shifts the ids of the pool's packages, and learned rules are
+// listed in the order of their literals as strings ("-123" sorts before
+// "-45-67"): the expected output of installer-slow/github-issues-7665.test
+// and of installer/github-issues-7051.test without the pool optimizer
+// holds for a PHP with at least 12 more extensions than the recorded PHP
+// 8.4 build (Composer's CI has them).
+const fixtureExtensions = 30
 
 func TestInstaller_IntegrationWithPoolOptimizer(t *testing.T) {
 	t.Setenv("COMPOSER_POOL_OPTIMIZER", "1")
@@ -427,7 +428,7 @@ func TestInstaller_IntegrationWithPoolOptimizer(t *testing.T) {
 			if expectOutput == nil || *expectOutput == "" {
 				expectOutput = test.expectOutput
 			}
-			doTestIntegration(t, test, expectOutput, 0)
+			doTestIntegration(t, test, expectOutput, fixtureExtensions)
 		})
 	}
 }
@@ -436,7 +437,7 @@ func TestInstaller_IntegrationWithRawPool(t *testing.T) {
 	t.Setenv("COMPOSER_POOL_OPTIMIZER", "0")
 	for _, test := range loadIntegrationTests(t, "installer/") {
 		t.Run(test.file, func(t *testing.T) {
-			doTestIntegration(t, test, test.expectOutput, 0)
+			doTestIntegration(t, test, test.expectOutput, fixtureExtensions)
 		})
 	}
 }

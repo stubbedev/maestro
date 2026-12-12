@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/maestro/internal/console"
 	"github.com/stubbedev/maestro/internal/io"
 	"github.com/stubbedev/maestro/internal/php"
 	"github.com/stubbedev/maestro/internal/pkg"
@@ -110,7 +111,7 @@ func TestVersionSelector_LatestVersionIsReturnedThatMatchesPhpRequirements(t *te
 	repo := &repositorySetMock{t: t, wantName: "foo/bar", results: [][]pkg.PackageInterface{packages}}
 	s := version.NewVersionSelector(repo, []pkg.PackageInterface{platformPackage(t, "php", "5.5.0")})
 
-	bufferIO := func(verbosity int) *io.BufferIO {
+	bufferIO := func(verbosity console.Verbosity) *io.BufferIO {
 		b, err := io.NewBufferIO("", verbosity, nil)
 		if err != nil {
 			t.Fatal(err)

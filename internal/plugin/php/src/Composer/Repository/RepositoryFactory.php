@@ -2,7 +2,7 @@
 
 /*
  * maestro's plugin shim: Composer\Repository\RepositoryFactory
- * (docs/PLUGINS.md §4.6), reimplemented with Composer 2.11.0's behaviour:
+ * (docs/PLUGINS.md §4.6), reimplemented with the pinned Composer's behaviour:
  * the repositories are maestro's (RepositoryManager::createRepository),
  * and so is the manager it creates (repofactory.manager) and the parsing
  * of a repository string (repofactory.configFromString).
@@ -43,7 +43,7 @@ class RepositoryFactory
     public static function createRepo(IOInterface $io, Config $config, array $repoConfig, ?RepositoryManager $rm = null): RepositoryInterface
     {
         if (!$rm) {
-            @trigger_error('Not passing a repository manager when calling createRepo is deprecated since Composer 2.3.6', E_USER_DEPRECATED); // @line 70
+            @trigger_error('Not passing a repository manager when calling createRepo is deprecated since Composer 2.3.6', E_USER_DEPRECATED); // @line 72
             $rm = static::manager($io, $config);
         }
         $repos = self::createRepos($rm, [$repoConfig]);
@@ -54,7 +54,7 @@ class RepositoryFactory
     public static function defaultRepos(?IOInterface $io = null, ?Config $config = null, ?RepositoryManager $rm = null): array
     {
         if (null === $rm) {
-            @trigger_error('Not passing a repository manager when calling defaultRepos is deprecated since Composer 2.3.6, use defaultReposWithDefaultManager() instead if you cannot get a manager.', E_USER_DEPRECATED); // @line 84
+            @trigger_error('Not passing a repository manager when calling defaultRepos is deprecated since Composer 2.3.6, use defaultReposWithDefaultManager() instead if you cannot get a manager.', E_USER_DEPRECATED); // @line 86
         }
 
         if (null === $config) {

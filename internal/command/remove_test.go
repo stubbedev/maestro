@@ -133,7 +133,7 @@ func TestRemoveCommand_ExceptionWhenRunningUnusedWithoutLockFile(t *testing.T) {
 }
 
 func TestRemoveCommand_WarningWhenRemovingNonExistentPackage(t *testing.T) {
-	commandtest.InitTempComposer(t, nil, nil, nil, true)
+	commandtest.InitTempComposer(t, `{"repositories": []}`, nil, nil, true)
 	commandtest.CreateInstalledJSON(t, nil, nil, true)
 
 	appTester, code := runRemove(t, "packages", []string{"vendor1/package1"})
@@ -494,4 +494,53 @@ func TestRemoveCommand_RevertsComposerJSONWhenTheUpdateFails(t *testing.T) {
 			}
 		},
 	}})
+}
+
+func TestRemoveCommand_RemovePathRepositoryPackageInstalledToItsSourceKeepsTheSource(t *testing.T) {
+	commandtest.InitTempComposer(t, `{"repositories": [{"type": "path", "url": "vendor/test/bar"}], "require": {"test/bar": "*"}}`, nil, nil, true)
+	if err := os.MkdirAll("vendor/test/bar", 0o777); err != nil {
+		t.Fatal(err)
+	}
+	writeSource := func(source string) {
+		t.Helper()
+		if err := os.WriteFile("vendor/test/bar/composer.json", []byte(source), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertSource := func(want string) {
+		t.Helper()
+		got, err := os.ReadFile("vendor/test/bar/composer.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != want {
+			t.Errorf("vendor/test/bar/composer.json = %q, want %q", got, want)
+		}
+	}
+	run := func(kv ...any) string {
+		t.Helper()
+		appTester := commandtest.GetApplicationTester(t)
+		code, err := appTester.RunArgs(commandtest.Options{}, kv...)
+		if err != nil {
+			t.Fatalf("%v\n%s", err, appTester.Display(true))
+		}
+		if code != 0 {
+			t.Errorf("exit code %d\n%s", code, appTester.Display(true))
+		}
+
+		return appTester.Display(true)
+	}
+
+	source := `{"name": "test/bar", "version": "1.0.0"}`
+	writeSource(source)
+	assertOutputContains(t, run("command", "install", "--no-interaction", true), "- Installing test/bar (1.0.0): Source already present")
+	assertSource(source)
+
+	source = `{"name": "test/bar", "version": "1.0.1"}`
+	writeSource(source)
+	assertOutputContains(t, run("command", "update", "--no-audit", true, "--no-interaction", true), "- Upgrading test/bar (1.0.0 => 1.0.1): Source already present")
+	assertSource(source)
+
+	assertOutputContains(t, run("command", "remove", "packages", []string{"test/bar"}, "--no-audit", true, "--no-interaction", true), "- Removing test/bar (1.0.1), source is still present in ")
+	assertSource(source)
 }

@@ -17,7 +17,7 @@ type testOutput struct {
 	output string
 }
 
-func newTestOutput(verbosity int, decorated bool) *testOutput {
+func newTestOutput(verbosity Verbosity, decorated bool) *testOutput {
 	o := &testOutput{}
 	o.init(verbosity, decorated, nil, func(message string, newline bool) {
 		o.output += message
@@ -46,7 +46,7 @@ func TestOutput_SetIsDecorated(t *testing.T) {
 func TestOutput_SetGetVerbosity(t *testing.T) {
 	o := newTestOutput(0, false)
 	for _, c := range []struct {
-		level                                  int
+		level                                  Verbosity
 		quiet, verbose, veryVerbose, debugging bool
 	}{
 		{VerbosityQuiet, true, false, false, false},
@@ -79,7 +79,7 @@ func TestOutput_WriteAnArrayOfMessages(t *testing.T) {
 func TestOutput_WriteRawMessage(t *testing.T) {
 	for _, c := range []struct {
 		message  string
-		typ      int
+		typ      OutputOptions
 		expected string
 	}{
 		{"<info>foo</info>", OutputRaw, "<info>foo</info>\n"},
@@ -118,7 +118,7 @@ func TestOutput_WriteWithInvalidStyle(t *testing.T) {
 
 func TestOutput_WriteWithVerbosityOption(t *testing.T) {
 	for _, c := range []struct {
-		verbosity int
+		verbosity Verbosity
 		expected  string
 		msg       string
 	}{
@@ -132,11 +132,11 @@ func TestOutput_WriteWithVerbosityOption(t *testing.T) {
 		o.SetVerbosity(c.verbosity)
 		o.clear()
 		o.Write("1", false, 0)
-		o.Write("2", false, VerbosityQuiet)
-		o.Write("3", false, VerbosityNormal)
-		o.Write("4", false, VerbosityVerbose)
-		o.Write("5", false, VerbosityVeryVerbose)
-		o.Write("6", false, VerbosityDebug)
+		o.Write("2", false, VerbosityQuiet.Options())
+		o.Write("3", false, VerbosityNormal.Options())
+		o.Write("4", false, VerbosityVerbose.Options())
+		o.Write("5", false, VerbosityVeryVerbose.Options())
+		o.Write("6", false, VerbosityDebug.Options())
 		eq(t, o.output, c.expected, c.msg)
 	}
 }

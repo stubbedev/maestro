@@ -1,8 +1,8 @@
 <?php
 
 /*
- * maestro's plugin shim: Composer\Util\Silencer, reimplemented with Composer
- * 2.11.0's behaviour (docs/PLUGINS.md §4.8).
+ * maestro's plugin shim: Composer\Util\Silencer, reimplemented with the pinned
+ * Composer's behaviour (docs/PLUGINS.md §4.8).
  * Written for PHP 7.2.5 to 8.5.
  */
 

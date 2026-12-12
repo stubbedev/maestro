@@ -1,4 +1,4 @@
-Running 2.11.3 (2026-11-24 10:14:18) with PHP @PHP@ on @OS@
+Running 2.11.4 (2026-12-09 16:36:26) with PHP @PHP@ on @OS@
 Failed to initialize global composer: Composer could not find the config file: @DIR@/home/composer.json
 To initialize a project, please create a composer.json file. See https://getcomposer.org/basic-usage
 Creating a "x/broken" project at "./out"
@@ -8,7 +8,6 @@ Executing command (CWD): 'git' '--version'
 Executing command (@DIR@/p): 'git' 'branch' '-a' '--no-color' '--no-abbrev' '-v'
 Executing command (@DIR@/p): 'git' 'describe' '--exact-match' '--tags'
 Executing command (@DIR@/p): 'git' 'rev-list' '--no-commit-header' '--format=%H' '-n1' 'HEAD' '--no-show-signature'
-Executing command (@DIR@/p): 'hg' 'branch'
 Executing command (@DIR@/p): 'fossil' 'branch' 'list'
 Executing command (@DIR@/p): 'fossil' 'tag' 'list'
 Executing command (@DIR@/p): 'svn' 'info' '--xml'
@@ -16,23 +15,23 @@ Failed to initialize global composer: Composer could not find the config file: @
 
 Reading packages.json
 Reading file://@DIR@/p/packages.json
-Writing @DIR@/cache/repo/file----tmp-maestro-errors.m89bCg-run-p-packages.json/packages.json into cache
+Writing @DIR@/cache/repo/file----tmp-maestro-errors.N8qss3-run-p-packages.json/packages.json into cache
 Installing x/broken (1.0.0)
   - Downloading x/broken (1.0.0)
 Warning: Accessing 127.0.0.1 over http which is an insecure protocol.
 Downloading http://@SERVER@/broken.zip
 [200] http://@SERVER@/broken.zip
-Writing @DIR@/cache/files/x/broken/5a5372cfb0f289429f70cdbc14ec347deb89b578.zip into cache from @DIR@/p/out/vendor/composer/tmp-@RAND@.zip
+Writing @DIR@/cache/files/x/broken/b09a9be8225fcb754f6b990e431d90c072c7424d.zip into cache from @DIR@/p/out/vendor/composer/tmp-@RAND@.zip
   - Installing x/broken (1.0.0): Extracting archive
-Executing async command (CWD): '@BIN@/unzip' '-qq' '@DIR@/p/out/vendor/composer/tmp-@RAND@.zip' '-d' '@DIR@/p/out/vendor/composer/1a091f8d'
-Executing async command (CWD): 'rm' '-rf' '@DIR@/p/out/vendor/composer/1a091f8d'
+Executing async command (CWD): '@BIN@/unzip' '-qq' '@DIR@/p/out/vendor/composer/tmp-@RAND@.zip' '-d' '@DIR@/p/out/vendor/composer/d0bebeab'
+Executing async command (CWD): 'rm' '-rf' '@DIR@/p/out/vendor/composer/d0bebeab'
 Created project in @DIR@/p/out
 Reading ./composer.json (@DIR@/p/out/composer.json)
 Loading config file ./composer.json (@DIR@/p/out/composer.json)
 Failed to initialize global composer: Composer could not find the config file: @DIR@/home/composer.json
 
 Loading composer repositories with package information
-Built pool in 0.0004279613494873s
+Built pool in 0.00058507919311523s
 Running security advisory pool filter.
 Running filter list pool filter.
 Running pool optimizer.

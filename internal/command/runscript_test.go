@@ -114,6 +114,23 @@ func TestRunScriptCommand_CanListScripts(t *testing.T) {
 	}
 }
 
+func TestRunScriptCommand_ListEscapesAndSanitizesDescriptions(t *testing.T) {
+	commandtest.InitTempComposer(t, `{
+		"scripts": {"fix-cs": "php-cs-fixer fix"},
+		"scripts-descriptions": {"fix-cs": "Run \u001b[31mthe <fg=foo>fixer</>"}
+	}`, nil, nil, true)
+
+	tester := commandtest.GetApplicationTester(t)
+	code, err := tester.RunArgs(commandtest.Options{}, "command", "run-script", "--list", true)
+	if err != nil || code != 0 {
+		t.Fatalf("code %d, err %v", code, err)
+	}
+
+	if output := tester.Display(false); !strings.Contains(output, "Run the <fg=foo>fixer</>") {
+		t.Errorf("the description should be printed escaped and sanitized:\n%s", output)
+	}
+}
+
 func TestRunScriptCommand_CanDefineAliases(t *testing.T) {
 	expectedAliases := []string{"one", "two", "three"}
 

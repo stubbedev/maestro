@@ -220,7 +220,7 @@ func (s *SymfonyStyle) Writeln(message string) {
 }
 
 // Write implements Output.
-func (s *SymfonyStyle) Write(message string, newline bool, options int) {
+func (s *SymfonyStyle) Write(message string, newline bool, options OutputOptions) {
 	s.OutputStyle.Write(message, newline, options)
 	s.writeBuffer(message, newline, options)
 }
@@ -259,7 +259,7 @@ func (s *SymfonyStyle) autoPrependText() {
 	}
 }
 
-func (s *SymfonyStyle) writeBuffer(message string, newline bool, options int) {
+func (s *SymfonyStyle) writeBuffer(message string, newline bool, options OutputOptions) {
 	// We need to know if the last chars are PHP_EOL
 	s.bufferedOutput.Write(message, newline, options)
 }

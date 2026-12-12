@@ -408,6 +408,28 @@ func prepareURLs(urls []string) []string {
 	return out
 }
 
+// assertValidReference ports assertValidReference: references usually
+// end up as arguments of VCS commands, so one starting with a dash could
+// be parsed as an option.
+func assertValidReference(reference string) error {
+	if strings.HasPrefix(reference, "-") {
+		return &util.RuntimeError{Message: "Invalid source reference detected. Reference must not start with a -, given: " + reference}
+	}
+
+	return nil
+}
+
+// assertValidReferences is assertValidReference of each reference.
+func assertValidReferences(references ...string) error {
+	for _, reference := range references {
+		if err := assertValidReference(reference); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
 // failedToExecute is `throw new \RuntimeException('Failed to execute ' .
 // implode(' ', $command) . "\n\n" . $this->process->getErrorOutput())`.
 func (d *vcsDownloader) failedToExecute(command []string) error {

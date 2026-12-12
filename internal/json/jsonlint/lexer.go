@@ -22,10 +22,10 @@ const (
 
 // lexRules are Lexer::$rules, tried in order at the current offset.
 var lexRules = [...]*php.Regexp{
-	php.MustCompile(`/\G\s*\n\r?/`),
+	php.MustCompile(`/\G\s*(?:\n|(?!))\r?/`),
 	php.MustCompile(`/\G\s+/`),
 	php.MustCompile(`/\G-?([0-9]|[1-9][0-9]+)(\.[0-9]+)?([eE][+-]?[0-9]+)?\b/`),
-	php.MustCompile(`{\G"(?>\\["bfnrt/\\]|\\u[a-fA-F0-9]{4}|[^\0-\x1f\\"]++)*+"}`),
+	php.MustCompile(`{\G"(?>\\["bfnrt/\\]|\\u[a-fA-F0-9]{4}|[^\0-\x1f\\"]++)*+(?:"|(?!))}`),
 	php.MustCompile(`/\G\{/`),
 	php.MustCompile(`/\G\}/`),
 	php.MustCompile(`/\G\[/`),

@@ -207,7 +207,7 @@ func scripts(s ...string) []Listener {
 }
 
 // bufferIO is new BufferIO(”, $verbosity).
-func bufferIO(t *testing.T, verbosity int) *io.BufferIO {
+func bufferIO(t *testing.T, verbosity console.Verbosity) *io.BufferIO {
 	t.Helper()
 	b, err := io.NewBufferIO("", verbosity, nil)
 	if err != nil {

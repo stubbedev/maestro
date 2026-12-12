@@ -1,5 +1,5 @@
 // Ports PHP's file_exists(), is_dir() and is_file() (stat(2), symlinks
-// followed; a failure is false).
+// followed; a failure is false) and is_link() (lstat(2)).
 
 package php
 
@@ -10,6 +10,14 @@ func FileExists(path string) bool {
 	_, err := os.Stat(path)
 
 	return err == nil
+}
+
+// IsLink ports is_link($path): a symbolic link, whether or not its
+// target exists.
+func IsLink(path string) bool {
+	fi, err := os.Lstat(path)
+
+	return err == nil && fi.Mode()&os.ModeSymlink != 0
 }
 
 // IsDir ports is_dir($path).

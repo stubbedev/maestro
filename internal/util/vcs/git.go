@@ -3,7 +3,9 @@
 package vcs
 
 import (
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/stubbedev/maestro/internal/io"
@@ -12,6 +14,22 @@ import (
 	"github.com/stubbedev/maestro/internal/util"
 	"github.com/stubbedev/maestro/internal/util/http"
 )
+
+// sshURLWithoutPort matches an ssh URL with something other than a port
+// number after the host's ":".
+var sshURLWithoutPort = php.MustCompile(`{^ssh://[^@/]+@(?:\[[^\]]*\]|[^\[:/]+):(?![0-9]+(?:/|$)|$)}`)
+
+// ValidateSSHURLPort is the check Git::runCommands and GitDriver make
+// before cloning: an InvalidArgumentException for an ssh URL whose ":"
+// after the host is not followed by a port number.
+func ValidateSSHURLPort(url string) error {
+	ok, err := sshURLWithoutPort.IsMatch(url)
+	if err != nil || !ok {
+		return err
+	}
+
+	return &util.InvalidArgumentError{Message: "The source URL " + util.SanitizeURL(url) + ` is invalid, ssh URLs should have a port number after ":".` + "\n" + "Use ssh://git@example.com:22/path or just git@example.com:path if you do not want to provide a password or custom port."}
+}
 
 // gitVersion is Git::$version.
 var gitVersion versionCache
@@ -166,10 +184,8 @@ func (g *Git) runCommand(commandCallables []CommandFunc, url, cwd string, initia
 		return err == nil && status == 0, err
 	}
 
-	if ok, err := php.PregIsMatch(`{^ssh://[^@]+@[^:]+:[^0-9]+}`, url); err != nil {
+	if err := ValidateSSHURLPort(url); err != nil {
 		return err
-	} else if ok {
-		return &util.InvalidArgumentError{Message: "The source URL " + util.SanitizeURL(url) + ` is invalid, ssh URLs should have a port number after ":".` + "\n" + "Use ssh://git@example.com:22/path or just git@example.com:path if you do not want to provide a password or custom port."}
 	}
 
 	if !initialClone {
@@ -913,6 +929,47 @@ func ParseRevListOutput(output string, process Process) (string, error) {
 	return output, err
 }
 
+// envNoLazyFetch is the variable that keeps git from fetching objects a
+// partial clone misses from its promisor remote.
+const (
+	envNoLazyFetch      = "GIT_NO_LAZY_FETCH"
+	envNoLazyFetchValue = "1"
+)
+
+// NoLazyFetchValues are the variables DisableLazyFetch sets, with their
+// values.
+func NoLazyFetchValues() map[string]string {
+	return map[string]string{envNoLazyFetch: envNoLazyFetchValue}
+}
+
+// LazyFetchState is the GIT_NO_LAZY_FETCH DisableLazyFetch found, for
+// RestoreLazyFetch.
+type LazyFetchState struct {
+	value string
+	set   bool
+}
+
+// DisableLazyFetch ports Git::disableLazyFetch: stops git from fetching
+// objects missing in a partial clone from its promisor remote, returning
+// the previous state to pass to RestoreLazyFetch once done.
+func DisableLazyFetch() LazyFetchState {
+	value, set := util.GetEnv(envNoLazyFetch)
+	util.PutEnv(envNoLazyFetch, envNoLazyFetchValue)
+
+	return LazyFetchState{value: value, set: set}
+}
+
+// RestoreLazyFetch ports Git::restoreLazyFetch.
+func RestoreLazyFetch(previous LazyFetchState) {
+	if !previous.set {
+		util.ClearEnv(envNoLazyFetch)
+
+		return
+	}
+
+	util.PutEnv(envNoLazyFetch, previous.value)
+}
+
 // The variables CleanEnv sets: one keeping git from prompting (which one
 // depends on git's version) and the language git runs in.
 const (
@@ -925,9 +982,32 @@ const (
 )
 
 // CleanEnvValues are the variables CleanEnv sets with a git of at least
-// 2.3.0, with their values: the environment it leaves when it clears none.
+// 2.31.0, with their values: the environment it leaves when it clears none.
 func CleanEnvValues() map[string]string {
-	return map[string]string{envNoPrompt: envNoPromptValue, envLanguage: envLanguageValue}
+	values := map[string]string{envNoPrompt: envNoPromptValue, envLanguage: envLanguageValue}
+	maps.Copy(values, fsmonitorOffEnv())
+
+	return values
+}
+
+// fsmonitorOffEnv are the GIT_CONFIG_* variables that turn core.fsmonitor
+// off for every git command, with their values, appended to the
+// configuration the environment holds; none when it configures
+// core.fsmonitor itself.
+func fsmonitorOffEnv() map[string]string {
+	countValue, _ := util.GetEnv("GIT_CONFIG_COUNT")
+	count := php.ToNativeInt(countValue)
+	for i := range count {
+		if key, _ := util.GetEnv("GIT_CONFIG_KEY_" + strconv.Itoa(i)); key == "core.fsmonitor" {
+			return nil
+		}
+	}
+
+	return map[string]string{
+		"GIT_CONFIG_KEY_" + strconv.Itoa(count):   "core.fsmonitor",
+		"GIT_CONFIG_VALUE_" + strconv.Itoa(count): "false",
+		"GIT_CONFIG_COUNT":                        strconv.Itoa(count + 1),
+	}
 }
 
 // CleanEnvSets reports whether CleanEnv sets the variable name: what git
@@ -957,6 +1037,17 @@ func CleanEnv(process Process) error {
 		// added in git 1.7.1, prevents prompting the user for username/password
 		if v, _ := util.GetEnv(envAskPass); v != envAskPassValue {
 			util.PutEnv(envAskPass, envAskPassValue)
+		}
+	}
+
+	// added in git 2.31, makes sure no fsmonitor command configured in a repository is run
+	fsmonitorConfigurable, err := gitVersionAtLeast(process, "2.31.0")
+	if err != nil {
+		return err
+	}
+	if fsmonitorConfigurable {
+		for name, value := range fsmonitorOffEnv() {
+			util.PutEnv(name, value)
 		}
 	}
 

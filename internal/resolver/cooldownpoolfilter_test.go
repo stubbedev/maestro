@@ -578,7 +578,7 @@ func TestCooldownPoolFilter_UnverifiedVersionsAreGroupedByRepository(t *testing.
 
 // Ports tests/Composer/Test/DependencyResolver/PoolBuilderCooldownOutputTest.php.
 
-func newCooldownOutputPool(t *testing.T, verbosity int, publishedTimeProvided bool) *io.BufferIO {
+func newCooldownOutputPool(t *testing.T, verbosity console.Verbosity, publishedTimeProvided bool) *io.BufferIO {
 	t.Helper()
 	out, err := io.NewBufferIO("", verbosity, nil)
 	if err != nil {

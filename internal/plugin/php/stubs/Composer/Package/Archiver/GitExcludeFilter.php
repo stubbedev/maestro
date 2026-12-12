@@ -13,6 +13,11 @@ class GitExcludeFilter extends \Composer\Package\Archiver\BaseExcludeFilter
         throw new \Maestro\Shim\UnsupportedApiException('maestro does not support Composer\\Package\\Archiver\\GitExcludeFilter::__construct() in plugins yet');
     }
 
+    public function filter(string $relativePath, bool $exclude): bool
+    {
+        throw new \Maestro\Shim\UnsupportedApiException('maestro does not support Composer\\Package\\Archiver\\GitExcludeFilter::filter() in plugins yet');
+    }
+
     public function parseGitAttributesLine(string $line): ?array
     {
         throw new \Maestro\Shim\UnsupportedApiException('maestro does not support Composer\\Package\\Archiver\\GitExcludeFilter::parseGitAttributesLine() in plugins yet');

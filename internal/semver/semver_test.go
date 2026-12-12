@@ -124,3 +124,65 @@ func TestCompilingMatcher_CacheKey(t *testing.T) {
 		t.Error(">= 2.1 should match 11.0")
 	}
 }
+
+func TestCompilingMatcher_CacheSeparatesOperatorsConstraintsAndVersions(t *testing.T) {
+	CompilingMatcher.Clear()
+	t.Cleanup(CompilingMatcher.Clear)
+	constraint := mustConstraint(t, ">=", "2")
+
+	if CompilingMatcher.Match(constraint, OpEQ, "1") {
+		t.Error(">= 2 should not match == 1")
+	}
+	if !CompilingMatcher.Match(constraint, OpGT, "1") {
+		t.Error(">= 2 should match > 1")
+	}
+	if !CompilingMatcher.Match(mustConstraint(t, "<", "2"), OpEQ, "1") {
+		t.Error("< 2 should match == 1")
+	}
+	if !CompilingMatcher.Match(constraint, OpEQ, "3") {
+		t.Error(">= 2 should match == 3")
+	}
+	if CompilingMatcher.Match(constraint, OpEQ, "1") {
+		t.Error(">= 2 should still not match == 1")
+	}
+}
+
+// compileCounter is a Constraint whose compile() is mocked, as the PHP
+// test's mock: it counts the calls and checks $v === "2".
+type compileCounter struct {
+	*Constraint
+	calls int
+}
+
+func (c *compileCounter) compile(Op) compiledMatcher {
+	c.calls++
+
+	return matcherExpr(func(v string, _ bool) bool { return v == "2" })
+}
+
+func TestCompilingMatcher_ReusesCompiledCheckerAndClearsBothCaches(t *testing.T) {
+	CompilingMatcher.Clear()
+	t.Cleanup(CompilingMatcher.Clear)
+	constraint := &compileCounter{Constraint: mustConstraint(t, ">=", "1")}
+
+	for _, step := range []struct {
+		clear   bool
+		version string
+		want    bool
+	}{
+		{false, "1", false},
+		{false, "1", false},
+		{false, "2", true},
+		{true, "1", false},
+	} {
+		if step.clear {
+			CompilingMatcher.Clear()
+		}
+		if got := CompilingMatcher.Match(constraint, OpEQ, step.version); got != step.want {
+			t.Errorf("Match(%q) = %v, want %v", step.version, got, step.want)
+		}
+	}
+	if constraint.calls != 2 {
+		t.Errorf("compile() called %d times, want 2", constraint.calls)
+	}
+}

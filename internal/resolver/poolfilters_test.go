@@ -189,6 +189,60 @@ func TestSecurityAdvisoryPoolFilter_DontFilterPackagesByIgnoredAdvisories(t *tes
 	}
 }
 
+// partialAdvisoryRepository answers requests allowing partial advisories
+// with partial advisories only.
+type partialAdvisoryRepository struct {
+	*repository.PackageRepository
+}
+
+func (r *partialAdvisoryRepository) SecurityAdvisories(packageConstraintMap *repository.ConstraintMap, allowPartial bool) (repository.AdvisoryResult, error) {
+	result, err := r.PackageRepository.SecurityAdvisories(packageConstraintMap, allowPartial)
+	if err != nil || !allowPartial {
+		return result, err
+	}
+	partials := &repository.NameMap[[]repository.Advisory]{}
+	for name, advisories := range result.Advisories.All() {
+		list := make([]repository.Advisory, len(advisories))
+		for i, a := range advisories {
+			full := a.Partial()
+			list[i] = &repository.PartialSecurityAdvisory{AdvisoryID: full.AdvisoryID, PackageName: full.PackageName, AffectedVersions: full.AffectedVersions}
+		}
+		partials.Set(name, list)
+	}
+	result.Advisories = partials
+
+	return result, nil
+}
+
+func TestSecurityAdvisoryPoolFilter_DontFilterPackagesByIgnoredSeverityWithPartialAdvisories(t *testing.T) {
+	ignoreSeverity := &policy.OrderedMap[*policy.IgnoreSeverityRule]{}
+	ignoreSeverity.Set("high", policy.NewIgnoreSeverityRule("high", nil, true, true))
+	policyConfig := &policy.PolicyConfig{
+		Enabled:           true,
+		Advisories:        policy.NewAdvisoriesPolicyConfig(true, policy.AuditFail, nil, nil, ignoreSeverity),
+		Malware:           policy.MalwarePolicyConfigDisabled(),
+		Abandoned:         policy.NewAbandonedPolicyConfig(true, policy.AuditFail, nil),
+		Cooldown:          policy.CooldownPolicyConfigDisabled(),
+		CustomLists:       &policy.OrderedMap[*policy.CustomListPolicyConfig]{},
+		IgnoreUnreachable: policy.IgnoreUnreachableDefault(),
+	}
+	filter := NewSecurityAdvisoryPoolFilter(advisory.Auditor{}, policyConfig, nullIO)
+	repo := &partialAdvisoryRepository{advisoryRepository(t, generateSecurityAdvisory("PKSA-1", "acme/package", "CVE-2024-1234", ">=1.0.0,<1.1.0"))}
+
+	expectedPackage1 := pkg.NewPackage("acme/package", "1.0.0.0", "1.0")
+	expectedPackage2 := pkg.NewPackage("acme/package", "1.1.0.0", "1.1")
+	pool := NewPool([]pkg.PackageInterface{expectedPackage1, expectedPackage2}, nil, nil)
+	filteredPool, err := filter.Filter(pool, []repository.RepositoryInterface{repo}, NewRequest(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertPackages(t, []pkg.PackageInterface{expectedPackage1, expectedPackage2}, filteredPool.Packages())
+	if len(removalsOfType(filteredPool, PolicyRemovalAdvisories)) != 0 {
+		t.Fatal("versions removed")
+	}
+}
+
 func TestSecurityAdvisoryPoolFilter_DontFilterPackagesWithBlockInsecureDisabled(t *testing.T) {
 	filter := NewSecurityAdvisoryPoolFilter(advisory.Auditor{}, advisoryPolicyConfig(false, true, nil, nil), nullIO)
 	repo := advisoryRepository(t, generateSecurityAdvisory("PKSA-1", "acme/package", "CVE-2024-1234", ">=1.0.0,<1.1.0"))

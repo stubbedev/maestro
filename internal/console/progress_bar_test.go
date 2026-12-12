@@ -50,7 +50,7 @@ func setUpProgressBar(t *testing.T) *pbEnv {
 	return &pbEnv{t: t, clock: &pbClock{t: time.Unix(1_700_000_000, 0)}}
 }
 
-func (e *pbEnv) output(decorated bool, verbosity int) (*StreamOutput, *bytes.Buffer) {
+func (e *pbEnv) output(decorated bool, verbosity Verbosity) (*StreamOutput, *bytes.Buffer) {
 	buf := &bytes.Buffer{}
 
 	return NewStreamOutput(buf, verbosity, &decorated, nil), buf
@@ -994,7 +994,7 @@ func TestProgressBar_RemainingWithoutMaxPanics(t *testing.T) {
 
 func TestProgressBar_VerbosityFormats(t *testing.T) {
 	cases := []struct {
-		verbosity int
+		verbosity Verbosity
 		maxSteps  int
 		want      string
 	}{

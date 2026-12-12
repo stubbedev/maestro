@@ -1,8 +1,8 @@
 <?php
 
 /*
- * maestro's plugin shim: Composer\Downloader\FilesystemException, Composer
- * 2.11.0's.
+ * maestro's plugin shim: Composer\Downloader\FilesystemException, the pinned
+ * Composer's.
  * Written for PHP 7.2.5 to 8.5.
  */
 

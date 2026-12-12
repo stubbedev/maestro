@@ -153,9 +153,9 @@ func (a Auditor) Audit(out io.IO, repoSet RepositorySet, policyConfig *policy.Po
 		allAdvisories = result.Advisories
 		unreachableRepos = result.UnreachableRepos
 
-		// we need the CVE & remote IDs set to filter ignores correctly so if we have any matches using the optimized codepath above
+		// we need the CVE & remote IDs and severity set to filter ignores correctly so if we have any matches using the optimized codepath above
 		// and ignores are set then we need to query again the full data to make sure it can be filtered
-		if format == FormatSummary && a.NeedsCompleteAdvisoryLoad(allAdvisories, ignoreList) {
+		if format == FormatSummary && a.NeedsCompleteAdvisoryLoad(allAdvisories, ignoreList, ignoredSeverities) {
 			result, err = a.MatchingAdvisories(repoSet, packages, false, policyConfig.IgnoreUnreachable.Audit)
 			if err != nil {
 				return 0, err
@@ -433,9 +433,10 @@ func advisoriesArray(advisories *Advisories) *php.Array {
 }
 
 // NeedsCompleteAdvisoryLoad ports needsCompleteAdvisoryLoad: whether
-// partial advisories were loaded while the ignore list holds IDs other
-// than Packagist's, which only full advisories can be matched against.
-func (Auditor) NeedsCompleteAdvisoryLoad(advisories *Advisories, ignoreList *policy.Reasons) bool {
+// partial advisories were loaded while severities are ignored or the
+// ignore list holds IDs other than Packagist's, which only full
+// advisories can be matched against.
+func (Auditor) NeedsCompleteAdvisoryLoad(advisories *Advisories, ignoreList, ignoredSeverities *policy.Reasons) bool {
 	if advisories.Len() == 0 {
 		return false
 	}
@@ -451,6 +452,10 @@ func (Auditor) NeedsCompleteAdvisoryLoad(advisories *Advisories, ignoreList *pol
 	}
 	if allFull {
 		return false
+	}
+
+	if ignoredSeverities.Len() > 0 {
+		return true
 	}
 
 	for _, id := range ignoreList.Keys() {

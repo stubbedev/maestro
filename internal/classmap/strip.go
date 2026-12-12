@@ -1,7 +1,7 @@
 // Ports php_strip_whitespace() (ext/standard/basic_functions.c), zend_strip()
 // (Zend/zend_highlight.c) and the parts of the Zend language scanner
 // (Zend/zend_language_scanner.l) that decide its output, as of every PHP
-// minor version Composer 2.10 runs on (7.2 to 8.5; see phpVersion).
+// minor version the pinned Composer runs on (7.2 to 8.5; see phpVersion).
 //
 // PhpFileParser::findClasses() runs every file holding a shell string through
 // php_strip_whitespace() before looking for classes, so the classes found in

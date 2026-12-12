@@ -11,13 +11,13 @@ package upstream
 
 const (
 	// ComposerVersion is Composer::VERSION.
-	ComposerVersion = "2.11.3"
+	ComposerVersion = "2.11.4"
 	// ComposerReleaseDate is Composer::RELEASE_DATE, as the phar has it.
-	ComposerReleaseDate = "2026-11-24 10:14:18"
+	ComposerReleaseDate = "2026-12-09 16:36:26"
 	// ComposerPharSHA256 is the sha256 of the release's official
 	// composer.phar (https://getcomposer.org/download/<version>/composer.phar),
 	// which the e2e tests compare maestro with.
-	ComposerPharSHA256 = "04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec"
+	ComposerPharSHA256 = "564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de"
 	// PluginAPIVersion is PluginInterface::PLUGIN_API_VERSION.
 	PluginAPIVersion = "2.11.0"
 	// RuntimeAPIVersion is Composer::RUNTIME_API_VERSION.

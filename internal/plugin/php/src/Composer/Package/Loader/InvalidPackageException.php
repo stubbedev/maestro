@@ -2,7 +2,7 @@
 
 /*
  * maestro's plugin shim: Composer\Package\Loader\InvalidPackageException,
- * Composer 2.11.0's.
+ * the pinned Composer's.
  * Written for PHP 7.2.5 to 8.5.
  */
 

@@ -17,18 +17,18 @@ Exception trace:
  Composer\Json\JsonFile::parseJson() at @COMPOSER@/src/Composer/Json/JsonFile.php:130
  Composer\Json\JsonFile->read() at @COMPOSER@/src/Composer/Package/Locker.php:360
  Composer\Package\Locker->getLockData() at @COMPOSER@/src/Composer/Package/Locker.php:146
- Composer\Package\Locker->isLocked() at @COMPOSER@/src/Composer/Plugin/PluginManager.php:726
- Composer\Plugin\PluginManager->parseAllowedPlugins() at @COMPOSER@/src/Composer/Plugin/PluginManager.php:94
+ Composer\Package\Locker->isLocked() at @COMPOSER@/src/Composer/Plugin/PluginManager.php:749
+ Composer\Plugin\PluginManager->parseAllowedPlugins() at @COMPOSER@/src/Composer/Plugin/PluginManager.php:95
  Composer\Plugin\PluginManager->__construct() at @COMPOSER@/src/Composer/Factory.php:583
  Composer\Factory->createPluginManager() at @COMPOSER@/src/Composer/Factory.php:450
  Composer\Factory->createComposer() at @COMPOSER@/src/Composer/Factory.php:638
- Composer\Factory::create() at @COMPOSER@/src/Composer/Console/Application.php:680
- Composer\Console\Application->getComposer() at @COMPOSER@/src/Composer/Command/BaseCommand.php:131
- Composer\Command\BaseCommand->tryComposer() at @COMPOSER@/src/Composer/Command/BaseCommand.php:242
+ Composer\Factory::create() at @COMPOSER@/src/Composer/Console/Application.php:684
+ Composer\Console\Application->getComposer() at @COMPOSER@/src/Composer/Command/BaseCommand.php:132
+ Composer\Command\BaseCommand->tryComposer() at @COMPOSER@/src/Composer/Command/BaseCommand.php:243
  Composer\Command\BaseCommand->initialize() at @COMPOSER@/vendor/symfony/console/Command/Command.php:264
  Symfony\Component\Console\Command\Command->run() at @COMPOSER@/vendor/symfony/console/Application.php:1040
  Symfony\Component\Console\Application->doRunCommand() at @COMPOSER@/vendor/symfony/console/Application.php:301
- Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:504
+ Symfony\Component\Console\Application->doRun() at @COMPOSER@/src/Composer/Console/Application.php:508
  Composer\Console\Application->doRunComposer() at @COMPOSER@/src/Composer/Console/Application.php:169
  Composer\Console\Application->doRun() at @COMPOSER@/vendor/symfony/console/Application.php:171
  Symfony\Component\Console\Application->run() at @COMPOSER@/src/Composer/Console/Application.php:142

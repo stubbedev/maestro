@@ -4,12 +4,14 @@ import (
 	"compress/gzip"
 	"crypto/md5"
 	"encoding/hex"
+	gojson "encoding/json"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	mio "github.com/stubbedev/maestro/internal/io"
 	"github.com/stubbedev/maestro/internal/json"
@@ -19,6 +21,7 @@ import (
 	"github.com/stubbedev/maestro/internal/pkg/loader"
 	"github.com/stubbedev/maestro/internal/repository"
 	"github.com/stubbedev/maestro/internal/semver"
+	"github.com/stubbedev/maestro/internal/util/processmock"
 )
 
 // Ports tests/Composer/Test/Package/LockerTest.php.
@@ -431,6 +434,41 @@ func TestLocker_SetLockDataMovesTimestampsToTheEnd(t *testing.T) {
 	}
 }
 
+// fixedInstallPath installs every package at its path.
+type fixedInstallPath string
+
+func (p fixedInstallPath) InstallPath(pkg.PackageInterface) (string, bool, error) {
+	return string(p), true, nil
+}
+
+func TestLocker_SetLockDataDoesNotLookUpTimeForReferenceStartingWithDash(t *testing.T) {
+	file := &jsonFileMock{}
+	process := processmock.New()
+	process.Expects(nil, true, nil)
+	locker := must(New(mio.NewNullIO(), file, fixedInstallPath(t.TempDir()), getJSONContent(nil), process))
+
+	p := getPackage("pkg1", "dev-main")
+	p.SetSourceType(pkg.Str("git"))
+	p.SetSourceURL(pkg.Str("https://example.com/vendor/package"))
+	p.SetSourceReference(pkg.Str("--foo=bar"))
+	p.SetInstallationSource(pkg.Some(pkg.FromSource))
+
+	if !must(locker.SetLockData(LockDataInput{
+		Packages:         []pkg.PackageInterface{p},
+		DevPackages:      php.Some([]pkg.PackageInterface{}),
+		MinimumStability: "dev",
+	}, true)) || len(file.written) != 1 {
+		t.Fatal("not written")
+	}
+
+	if packages := file.written[0].(*php.Array).ArrayAt("packages"); packages.At(0).(*php.Array).Has("time") {
+		t.Error("the package has a time")
+	}
+	if err := process.AssertComplete(); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestLocker_SetLockDataRemovesRestorableHttpHeaders(t *testing.T) {
 	file := &jsonFileMock{}
 	out, err := mio.NewBufferIO("", 0, nil)
@@ -557,19 +595,80 @@ func TestLocker_UpdateHash(t *testing.T) {
 	if err := os.WriteFile(composerJSON, []byte(`{"name": "a/b"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	before := must(os.Stat(lockPath)).ModTime()
 
 	locker := must(New(mio.NewNullIO(), must(json.NewFile(lockPath, nil, nil)), noInstallPaths{}, "{}", nil))
-	if err := locker.UpdateHash(composerJSON, nil); err != nil {
+	if err := locker.UpdateHash(composerJSON, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	want := "{\n    \"content-hash\": \"" + must(GetContentHash(`{"name": "a/b"}`)) + "\",\n    \"packages\": [],\n    \"stability-flags\": {},\n    \"platform\": {\n        \"php\": \"*\"\n    }\n}\n"
 	if got := string(must(os.ReadFile(lockPath))); got != want {
 		t.Fatalf("%s", got)
 	}
-	if after := must(os.Stat(lockPath)).ModTime(); !after.Equal(before.Truncate(1e9)) {
-		t.Errorf("mtime %v != %v", after, before)
+}
+
+func TestLocker_UpdateHashKeepsTheNewLockMtimeAndTouchesAnUpToDateVendorDir(t *testing.T) {
+	now := time.Now().Unix()
+	lockPath, vendorDir, composerJSON := setUpHashUpdate(t, now-30, now-20)
+
+	locker := must(New(mio.NewNullIO(), must(json.NewFile(lockPath, nil, nil)), noInstallPaths{}, composerJSON, nil))
+	if err := locker.UpdateHash(filepath.Join(filepath.Dir(lockPath), "composer.json"), nil, vendorDir); err != nil {
+		t.Fatal(err)
 	}
+
+	var lock map[string]any
+	if err := gojson.Unmarshal(must(os.ReadFile(lockPath)), &lock); err != nil {
+		t.Fatal(err)
+	}
+	if want := must(GetContentHash(composerJSON)); lock["content-hash"] != want {
+		t.Errorf("content-hash = %v, want %s", lock["content-hash"], want)
+	}
+	lockMtime := must(os.Stat(lockPath)).ModTime().Unix()
+	if lockMtime <= time.Now().Unix()-20 {
+		t.Errorf("the lock file kept its old mtime %d", lockMtime)
+	}
+	if vendorMtime := must(os.Stat(vendorDir)).ModTime().Unix(); vendorMtime < lockMtime {
+		t.Errorf("vendor mtime %d is older than the lock file's %d", vendorMtime, lockMtime)
+	}
+}
+
+func TestLocker_UpdateHashLeavesAnOutdatedVendorDirAlone(t *testing.T) {
+	vendorMtime := time.Now().Unix() - 30
+	lockPath, vendorDir, composerJSON := setUpHashUpdate(t, time.Now().Unix()-20, vendorMtime)
+
+	locker := must(New(mio.NewNullIO(), must(json.NewFile(lockPath, nil, nil)), noInstallPaths{}, composerJSON, nil))
+	if err := locker.UpdateHash(filepath.Join(filepath.Dir(lockPath), "composer.json"), nil, vendorDir); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := must(os.Stat(vendorDir)).ModTime().Unix(); got != vendorMtime {
+		t.Errorf("vendor mtime %d, want %d", got, vendorMtime)
+	}
+}
+
+// setUpHashUpdate returns the lock path, the vendor dir and the new
+// composer.json contents of a project whose lock file is stale.
+func setUpHashUpdate(t *testing.T, lockMtime, vendorMtime int64) (lockPath, vendorDir, composerJSON string) {
+	t.Helper()
+	dir := t.TempDir()
+	lockPath = filepath.Join(dir, "composer.lock")
+	vendorDir = filepath.Join(dir, "vendor")
+	if err := os.WriteFile(lockPath, []byte(`{"content-hash": "stale", "packages": [], "packages-dev": [], "stability-flags": {}, "platform": {}, "platform-dev": {}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	composerJSON = "{\n    \"require\": {\n        \"acme/foo\": \"^2.0\"\n    }\n}\n"
+	if err := os.WriteFile(filepath.Join(dir, "composer.json"), []byte(composerJSON), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(vendorDir, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	for path, mtime := range map[string]int64{lockPath: lockMtime, vendorDir: vendorMtime} {
+		if err := os.Chtimes(path, time.Unix(mtime, 0), time.Unix(mtime, 0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	return lockPath, vendorDir, composerJSON
 }
 
 // IsFresh after LockData compares the lock file's content with what

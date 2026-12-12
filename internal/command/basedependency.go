@@ -249,7 +249,7 @@ func (c *BaseDependencyCommand) DoExecute(in console.Input, out console.Output, 
 			}
 			extra = " in versions " + not + "matching " + textConstraint
 		}
-		c.IO().WriteError(`<info>There is no installed package depending on "`+needle+`"`+extra+`</info>`, true, io.Normal)
+		c.IO().WriteError(`<info>There is no installed package depending on "`+console.Escape(needle)+`"`+console.Escape(extra)+`</info>`, true, io.Normal)
 		if inverted {
 			ret = 0
 		} else {
@@ -260,9 +260,9 @@ func (c *BaseDependencyCommand) DoExecute(in console.Input, out console.Output, 
 		root := packages[0]
 		description := ""
 		if cp, ok := root.(pkg.CompletePackageInterface); ok {
-			description = cp.Description().S
+			description = console.Escape(cp.Description().S)
 		}
-		c.IO().Write("<info>"+root.PrettyName()+"</info> "+root.PrettyVersion()+" "+description, true, io.Normal)
+		c.IO().Write("<info>"+console.Escape(root.PrettyName())+"</info> "+console.Escape(root.PrettyVersion())+" "+description, true, io.Normal)
 		if err := c.printTree(results, "", 1); err != nil {
 			return 0, err
 		}
@@ -297,13 +297,25 @@ func (c *BaseDependencyCommand) DoExecute(in console.Input, out console.Output, 
 	return ret, nil
 }
 
-// nameWithLink is the package name, linked to its source or homepage.
+// nameWithLink is the package name, escaped and linked to its source or
+// homepage.
 func nameWithLink(p pkg.PackageInterface) string {
+	prettyName := console.Escape(p.PrettyName())
 	if url := pkg.GetViewSourceOrHomepageURL(p); url.Valid {
-		return "<href=" + console.Escape(url.S) + ">" + p.PrettyName() + "</>"
+		return "<href=" + console.Escape(url.S) + ">" + prettyName + "</>"
 	}
 
-	return p.PrettyName()
+	return prettyName
+}
+
+// dependentVersion is the package's escaped pretty version, or
+// placeholder for the root package's default one.
+func dependentVersion(p pkg.PackageInterface, placeholder string) string {
+	if p.PrettyVersion() == pkg.DefaultPrettyVersion {
+		return placeholder
+	}
+
+	return console.Escape(p.PrettyVersion())
 }
 
 // printTable ports printTable: a bottom-up table of the dependencies.
@@ -319,15 +331,12 @@ func (c *BaseDependencyCommand) printTable(out console.Output, results []reposit
 				continue
 			}
 			doubles[unique] = true
-			version := result.Package.PrettyVersion()
-			if version == pkg.DefaultPrettyVersion {
-				version = "-"
-			}
+			version := dependentVersion(result.Package, "-")
 			prettyConstraint, err := result.Link.PrettyConstraint()
 			if err != nil {
 				return err
 			}
-			rows = append(rows, []any{nameWithLink(result.Package), version, result.Link.Description(), result.Link.Target() + " (" + prettyConstraint + ")"})
+			rows = append(rows, []any{nameWithLink(result.Package), version, result.Link.Description(), console.Escape(result.Link.Target() + " (" + prettyConstraint + ")")})
 			if !result.Cut {
 				queue = append(queue, result.Dependents...)
 			}
@@ -355,16 +364,13 @@ func (c *BaseDependencyCommand) printTree(results []repository.Dependent, prefix
 		color := c.colors[level%len(c.colors)]
 		prevColor := c.colors[(level-1)%len(c.colors)]
 		isLast := idx+1 == count
-		versionText := result.Package.PrettyVersion()
-		if versionText == pkg.DefaultPrettyVersion {
-			versionText = ""
-		}
+		versionText := dependentVersion(result.Package, "")
 		packageText := php.Rtrim("<" + color + ">" + nameWithLink(result.Package) + "</" + color + "> " + versionText)
 		prettyConstraint, err := result.Link.PrettyConstraint()
 		if err != nil {
 			return err
 		}
-		linkText := result.Link.Description() + " <" + prevColor + ">" + result.Link.Target() + "</" + prevColor + "> " + prettyConstraint
+		linkText := result.Link.Description() + " <" + prevColor + ">" + console.Escape(result.Link.Target()) + "</" + prevColor + "> " + console.Escape(prettyConstraint)
 		circularWarn := ""
 		if result.Cut {
 			circularWarn = "(circular dependency aborted here)"

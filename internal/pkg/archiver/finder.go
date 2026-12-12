@@ -19,6 +19,10 @@ import (
 // prunes wherever they are.
 var vcsPatterns = []string{".svn", "_svn", "CVS", "_darcs", ".arch-params", ".monotone", ".bzr", ".git", ".hg"}
 
+// linkedVCSPath matches a relative path inside one of the vcsPatterns
+// directories, which a symbolic link must not bring into the archive.
+var linkedVCSPath = php.MustCompile(`#/(?:\.svn|_svn|CVS|_darcs|\.arch-params|\.monotone|\.bzr|\.git|\.hg)(?:/|$)#`)
+
 // File is one of the Symfony\Component\Finder\SplFileInfo objects
 // ArchivableFilesFinder yields.
 type File struct {
@@ -72,11 +76,23 @@ func NewArchivableFilesFinder(sources string, excludes []string, ignoreFilters b
 	}
 
 	files, err := findFiles(sources, func(f File, isLink bool) (bool, error) {
-		if isLink && !strings.HasPrefix(f.RealPath, sources) {
+		realPath := fspath.NormalizePath(f.RealPath)
+		if isLink && !strings.HasPrefix(realPath+"/", sources+"/") {
 			return false, nil
 		}
 
-		relativePath := strings.TrimPrefix(fspath.NormalizePath(f.RealPath), sources)
+		relativePath := strings.TrimPrefix(realPath, sources)
+
+		if isLink {
+			inVCS, err := linkedVCSPath.IsMatch(relativePath)
+			if err != nil {
+				return false, err
+			}
+
+			if inVCS {
+				return false, nil
+			}
+		}
 
 		exclude := false
 

@@ -43,6 +43,13 @@ func New() *Downloader {
 	return &Downloader{defaultHandler: Expectation{Status: 200}}
 }
 
+// Runtime returns the runtime tests give a real http.HttpDownloader: PHP
+// 8.4.0 and a maestro build without a version, so the User-Agent names
+// only the pinned Composer release (http.ComposerVersion).
+func Runtime() *http.StaticRuntime {
+	return http.NewStaticRuntime("8.4.0", "")
+}
+
 // Expects is expects($expectations, $strict, $defaultHandler): requests
 // must arrive in this order; with strict, any other request fails, else it
 // gets the default response (an empty 200 when defaultHandler is nil).

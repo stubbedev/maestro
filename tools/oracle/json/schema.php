@@ -1,7 +1,7 @@
 <?php
 // Generates the schema validation goldens in
 // internal/json/jsonschema/testdata/oracle/ by running the real
-// justinrainbow/json-schema 6.10.0 and Composer 2.11.0's JsonFile (from
+// justinrainbow/json-schema the pinned Composer locks and its JsonFile (from
 // .ref/composer) over a generated corpus of composer.json, auth.json and
 // composer.lock documents:
 //
@@ -279,12 +279,17 @@ foreach ($repoPaths as $path) {
 
 // Real documents and their mutations.
 $real = [json_decode(file_get_contents($root.'/.ref/composer/composer.json'))];
-foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/.ref/composer/tests')) as $file) {
+$fixtures = [];
+foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/.ref/composer/tests', FilesystemIterator::SKIP_DOTS)) as $file) {
     if ($file->getFilename() === 'composer.json') {
-        $decoded = json_decode(file_get_contents($file->getPathname()));
-        if (is_object($decoded)) {
-            $real[] = $decoded;
-        }
+        $fixtures[] = $file->getPathname();
+    }
+}
+sort($fixtures, SORT_STRING);
+foreach ($fixtures as $fixture) {
+    $decoded = json_decode(file_get_contents($fixture));
+    if (is_object($decoded)) {
+        $real[] = $decoded;
     }
 }
 foreach ($real as $doc) {

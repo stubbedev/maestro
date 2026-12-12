@@ -119,8 +119,8 @@ class Locker
         \Maestro\Shim\Rpc::call('locker.setRepositoryManager', [$this, $repositoryManager]);
     }
 
-    public function updateHash(\Composer\Json\JsonFile $composerJson, ?callable $dataProcessor = null): void
+    public function updateHash(\Composer\Json\JsonFile $composerJson, ?callable $dataProcessor = null, ?string $vendorDir = null): void
     {
-        \Maestro\Shim\Rpc::call('locker.updateHash', [$this, $composerJson->getPath(), $dataProcessor]);
+        \Maestro\Shim\Rpc::call('locker.updateHash', [$this, $composerJson->getPath(), $dataProcessor, $vendorDir]);
     }
 }

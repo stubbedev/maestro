@@ -112,6 +112,15 @@ class Installer
         if (\Maestro\Shim\Frames::resumes($this, __FUNCTION__)) {
             return 0;
         }
+
+        return $this->doRun(gc_enabled());
+    }
+
+    private function doRun(bool $gcWasEnabled): int
+    {
+        if (\Maestro\Shim\Frames::resumes($this, __FUNCTION__)) {
+            return 0;
+        }
         if ($this->updateAllowList !== null && $this->updateMirrors) {
             throw new \RuntimeException("The installer options updateMirrors and updateAllowList are mutually exclusive.");
         }
@@ -364,7 +373,7 @@ class Installer
 
     public function setIgnorePlatformRequirements($ignorePlatformReqs): self
     {
-        trigger_error('Installer::setIgnorePlatformRequirements is deprecated since Composer 2.2, use setPlatformRequirementFilter instead.', E_USER_DEPRECATED); // @line 1483
+        trigger_error('Installer::setIgnorePlatformRequirements is deprecated since Composer 2.2, use setPlatformRequirementFilter instead.', E_USER_DEPRECATED); // @line 1503
 
         return $this->setPlatformRequirementFilter(PlatformRequirementFilterFactory::fromBoolOrList($ignorePlatformReqs));
     }

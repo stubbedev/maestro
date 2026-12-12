@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/maestro/internal/config"
+	"github.com/stubbedev/maestro/internal/console"
 	"github.com/stubbedev/maestro/internal/downloader"
 	mio "github.com/stubbedev/maestro/internal/io"
 	"github.com/stubbedev/maestro/internal/php"
@@ -91,7 +92,12 @@ func initGitVersion(t *testing.T, version string) {
 func keepEnv(t *testing.T) {
 	t.Helper()
 
-	for _, name := range []string{"GIT_TERMINAL_PROMPT", "GIT_ASKPASS", "LANGUAGE", "GIT_DIR", "GIT_WORK_TREE"} {
+	names := []string{"GIT_ASKPASS", "GIT_DIR", "GIT_WORK_TREE"}
+	for name := range vcsutil.CleanEnvValues() {
+		names = append(names, name)
+	}
+
+	for _, name := range names {
 		if v, ok := os.LookupEnv(name); ok {
 			t.Setenv(name, v)
 		} else {
@@ -109,7 +115,7 @@ func assertComplete(t *testing.T, m *processmock.Mock) {
 	}
 }
 
-func bufferIO(t *testing.T, verbosity int) *mio.BufferIO {
+func bufferIO(t *testing.T, verbosity console.Verbosity) *mio.BufferIO {
 	t.Helper()
 
 	b, err := mio.NewBufferIO("", verbosity, nil)

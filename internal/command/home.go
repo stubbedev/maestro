@@ -122,7 +122,8 @@ func (c *HomeCommand) handlePackage(p pkg.CompletePackageInterface, showHomepage
 		}
 	}
 
-	if !php.ToBool(url) || !util.FilterValidateURL(php.ToString(url)) {
+	// only web URLs are handed to the system, as it may execute other kinds
+	if !php.ToBool(url) || !util.FilterValidateURL(php.ToString(url)) || !util.IsHTTPURL(php.ToString(url)) {
 		return false
 	}
 

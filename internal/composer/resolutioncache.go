@@ -31,7 +31,7 @@ import (
 )
 
 // resolutionFormat is the version of the entries; its Header starts one.
-var resolutionFormat = fsstate.Format{Name: "resolution", Version: 15}
+var resolutionFormat = fsstate.Format{Name: "resolution", Version: 20}
 
 // resolutionCacheMaxEntries bounds the entries kept: past it, the least
 // recently written are removed.
@@ -121,7 +121,7 @@ func (i *Installer) resolutionKey(platformRepo *repository.PlatformRepository, r
 			k.String(kv)
 		}
 	}
-	k.String(strconv.Itoa(cio.ConsoleOutput().Verbosity()) + strconv.FormatBool(cio.IsDecorated()))
+	k.String(strconv.Itoa(int(cio.ConsoleOutput().Verbosity())) + strconv.FormatBool(cio.IsDecorated()))
 
 	settings, ok := i.resolutionSettings()
 	if !ok {

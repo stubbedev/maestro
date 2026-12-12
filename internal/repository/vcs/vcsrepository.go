@@ -3,10 +3,12 @@
 package vcs
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/stubbedev/maestro/internal/console"
 	"github.com/stubbedev/maestro/internal/io"
 	"github.com/stubbedev/maestro/internal/php"
 	"github.com/stubbedev/maestro/internal/phperr"
@@ -66,6 +68,10 @@ type VcsRepository struct {
 	// "only-branches" and "exclude-branches" repo config; nil without one.
 	onlyBranchesRegex    *php.Regexp
 	excludeBranchesRegex *php.Regexp
+	// rootRequiredBranches are the normalized branch versions the root
+	// package requires, by lowercased package name: they bypass
+	// "only-branches".
+	rootRequiredBranches map[string][]string
 
 	// defaultDrivers tells whether drivers are DefaultDrivers().
 	defaultDrivers bool
@@ -87,6 +93,7 @@ type vcsScan struct {
 	branchErrorOccurred        bool
 	emptyReferences            []string
 	versionTransportExceptions TransportErrors
+	rootRequiredBranches       map[string][]string
 }
 
 var (
@@ -172,6 +179,12 @@ func NewRepository(config *php.Array, deps repository.Deps) (repository.Reposito
 
 // PHPClass returns the PHP class name.
 func (r *VcsRepository) PHPClass() string { return VcsRepositoryClass }
+
+// SetRootRequiredBranches ports setRootRequiredBranches: the normalized
+// branch versions the root package requires, by lowercased package name.
+func (r *VcsRepository) SetRootRequiredBranches(branches map[string][]string) {
+	r.rootRequiredBranches = branches
+}
 
 // RepoName ports VcsRepository::getRepoName. When no driver can be set
 // up, where PHP throws, the configured type names the driver.
@@ -289,7 +302,7 @@ func (r *VcsRepository) writeVeryVerbose(msg string) {
 // and branch.
 func (r *VcsRepository) initialize() error {
 	r.InitializeBase()
-	if r.inherited != nil && r.loader == nil {
+	if r.inherited != nil && r.loader == nil && maps.EqualFunc(r.inherited.rootRequiredBranches, r.rootRequiredBranches, slices.Equal) {
 		return r.loadScan(r.inherited)
 	}
 	defaultLoader := r.loader == nil
@@ -350,6 +363,7 @@ func (r *VcsRepository) initialize() error {
 			branchErrorOccurred:        r.branchErrorOccurred,
 			emptyReferences:            r.emptyReferences,
 			versionTransportExceptions: r.versionTransportExceptions,
+			rootRequiredBranches:       r.rootRequiredBranches,
 		}
 	}
 	r.loading = nil
@@ -371,7 +385,8 @@ func (r *VcsRepository) load(data *php.Array) (pkg.PackageInterface, error) {
 // InheritState implements repository.StateInheritor: a repository of the
 // same configuration, read with the default drivers and loader and no
 // version cache, passes on its scan, from which this one loads its
-// packages when initialized instead of reading the repository again.
+// packages when initialized instead of reading the repository again, as
+// long as the root package requires the same branches of it.
 func (r *VcsRepository) InheritState(previous repository.RepositoryInterface) bool {
 	prev, ok := previous.(*VcsRepository)
 	if !ok || prev.url != r.url || prev.scan == nil || !php.StrictEquals(prev.repoConfig, r.repoConfig) ||
@@ -471,7 +486,7 @@ func (r *VcsRepository) loadTags(driver Driver) error {
 	for k, v := range tags.All() {
 		tag := k.String()
 		identifier := php.ToString(v)
-		msg := "Reading composer.json of <info>" + r.label() + "</info> (<comment>" + tag + "</comment>)"
+		msg := "Reading composer.json of <info>" + r.label() + "</info> (<comment>" + console.Escape(tag) + "</comment>)"
 
 		// strip the release- prefix from tags if present
 		tag = strings.ReplaceAll(tag, "release-", "")
@@ -497,7 +512,7 @@ func (r *VcsRepository) loadTags(driver Driver) error {
 
 		parsedTag, err := r.versionParser.Normalize(tag)
 		if err != nil || parsedTag == "" {
-			r.writeVeryVerbose("<warning>Skipped tag " + tag + ", invalid tag name</warning>")
+			r.writeVeryVerbose("<warning>Skipped tag " + console.Escape(tag) + ", invalid tag name</warning>")
 
 			continue
 		}
@@ -520,9 +535,9 @@ func (r *VcsRepository) loadTags(driver Driver) error {
 					return err
 				}
 
-				r.writeVeryVerbose("<warning>Skipped tag " + tag + ", no composer file was found (" + strconv.Itoa(e.Code) + " HTTP status code)</warning>")
+				r.writeVeryVerbose("<warning>Skipped tag " + console.Escape(tag) + ", no composer file was found (" + strconv.Itoa(e.Code) + " HTTP status code)</warning>")
 			} else {
-				r.writeVeryVerbose("<warning>Skipped tag " + tag + ", " + err.Error() + "</warning>")
+				r.writeVeryVerbose("<warning>Skipped tag " + console.Escape(tag) + ", " + err.Error() + "</warning>")
 			}
 		}
 	}
@@ -539,7 +554,7 @@ func (r *VcsRepository) loadTag(driver Driver, tag, identifier, parsedTag string
 	}
 
 	if data == nil {
-		r.writeVeryVerbose("<warning>Skipped tag " + tag + ", no composer file</warning>")
+		r.writeVeryVerbose("<warning>Skipped tag " + console.Escape(tag) + ", no composer file</warning>")
 		r.emptyReferences = append(r.emptyReferences, identifier)
 
 		return nil
@@ -573,9 +588,9 @@ func (r *VcsRepository) loadTag(driver Driver, tag, identifier, parsedTag string
 	if versionNormalized != parsedTag {
 		// Constant work per start position: Preg::isMatch cannot throw.
 		if hasDev, _ := devPrefixSuffix.IsMatch(parsedTag); hasDev {
-			r.writeVeryVerbose("<warning>Skipped tag " + tag + ", invalid tag name, tags can not use dev prefixes or suffixes</warning>")
+			r.writeVeryVerbose("<warning>Skipped tag " + console.Escape(tag) + ", invalid tag name, tags can not use dev prefixes or suffixes</warning>")
 		} else {
-			r.writeVeryVerbose("<warning>Skipped tag " + tag + ", tag (" + parsedTag + ") does not match version (" + versionNormalized + ") in composer.json</warning>")
+			r.writeVeryVerbose("<warning>Skipped tag " + console.Escape(tag) + ", tag (" + parsedTag + ") does not match version (" + versionNormalized + ") in composer.json</warning>")
 		}
 
 		return nil
@@ -597,7 +612,7 @@ func (r *VcsRepository) loadTag(driver Driver, tag, identifier, parsedTag string
 	}
 
 	if existingPackage != nil {
-		r.writeVeryVerbose("<warning>Skipped tag " + tag + ", it conflicts with an another tag (" + existingPackage.PrettyVersion() + ") as both resolve to " + versionNormalized + " internally</warning>")
+		r.writeVeryVerbose("<warning>Skipped tag " + console.Escape(tag) + ", it conflicts with an another tag (" + existingPackage.PrettyVersion() + ") as both resolve to " + versionNormalized + " internally</warning>")
 
 		return nil
 	}
@@ -648,12 +663,12 @@ func (r *VcsRepository) loadBranches(driver Driver, hasRootIdentifierComposerJSO
 	for k, v := range branches.All() {
 		branch := k.String()
 		identifier := php.ToString(v)
-		msg := "Reading composer.json of <info>" + r.label() + "</info> (<comment>" + branch + "</comment>)"
+		msg := "Reading composer.json of <info>" + r.label() + "</info> (<comment>" + console.Escape(branch) + "</comment>)"
 		r.writeVerbose(msg)
 
 		parsedBranch, ok := r.validateBranch(branch)
 		if !ok {
-			r.writeVeryVerbose("<warning>Skipped branch " + branch + ", invalid name</warning>")
+			r.writeVeryVerbose("<warning>Skipped branch " + console.Escape(branch) + ", invalid name</warning>")
 
 			continue
 		}
@@ -717,7 +732,7 @@ func (r *VcsRepository) loadBranches(driver Driver, hasRootIdentifierComposerJSO
 				return err
 			}
 
-			r.writeVeryVerbose("<warning>Skipped branch " + branch + ", no composer file was found (" + strconv.Itoa(e.Code) + " HTTP status code)</warning>")
+			r.writeVeryVerbose("<warning>Skipped branch " + console.Escape(branch) + ", no composer file was found (" + strconv.Itoa(e.Code) + " HTTP status code)</warning>")
 
 			continue
 		}
@@ -727,7 +742,7 @@ func (r *VcsRepository) loadBranches(driver Driver, hasRootIdentifierComposerJSO
 		}
 
 		r.branchErrorOccurred = true
-		r.io.WriteError("<error>Skipped branch "+branch+", "+err.Error()+"</error>", true, io.Normal)
+		r.io.WriteError("<error>Skipped branch "+console.Escape(branch)+", "+err.Error()+"</error>", true, io.Normal)
 		r.io.WriteError("", true, io.Normal)
 	}
 
@@ -743,7 +758,7 @@ func (r *VcsRepository) loadBranch(driver Driver, branch, identifier, version, p
 	}
 
 	if data == nil {
-		r.writeVeryVerbose("<warning>Skipped branch " + branch + ", no composer file</warning>")
+		r.writeVeryVerbose("<warning>Skipped branch " + console.Escape(branch) + ", no composer file</warning>")
 		r.emptyReferences = append(r.emptyReferences, identifier)
 
 		return nil
@@ -811,7 +826,8 @@ func (r *VcsRepository) preProcess(driver Driver, data *php.Array, identifier st
 
 // filterBranches ports filterBranches: the branches matching
 // "only-branches" and not matching "exclude-branches", the default branch
-// always kept.
+// always kept and branches required by the root package bypassing
+// "only-branches".
 func (r *VcsRepository) filterBranches(branches *php.Array, rootIdentifier string) (*php.Array, error) {
 	if r.onlyBranchesRegex == nil && r.excludeBranchesRegex == nil {
 		return branches, nil
@@ -834,7 +850,7 @@ func (r *VcsRepository) filterBranches(branches *php.Array, rootIdentifier strin
 			continue
 		}
 		if r.isVeryVerbose {
-			r.io.WriteError("<warning>Skipped branch "+branch+", "+reason+"</warning>", true, io.Normal)
+			r.io.WriteError("<warning>Skipped branch "+console.Escape(branch)+", "+reason+"</warning>", true, io.Normal)
 		}
 
 		branches.DeleteKey(k)
@@ -849,7 +865,7 @@ func (r *VcsRepository) branchFilterReason(branch string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if !matched {
+		if !matched && !r.isRequiredByRoot(branch) {
 			return "not matching the only-branches filter", nil
 		}
 	}
@@ -864,6 +880,23 @@ func (r *VcsRepository) branchFilterReason(branch string) (string, error) {
 	}
 
 	return "", nil
+}
+
+// isRequiredByRoot ports isRequiredByRoot: whether the root package
+// requires branch of this repository's package.
+func (r *VcsRepository) isRequiredByRoot(branch string) bool {
+	// without a known package name we can't tell which requirements apply to this repo
+	if r.packageName == "" {
+		return false
+	}
+
+	required := r.rootRequiredBranches[php.Strtolower(r.packageName)]
+	if len(required) == 0 {
+		return false
+	}
+
+	// match the version initialize() loads, which turns # into +
+	return slices.Contains(required, strings.ReplaceAll(r.versionParser.NormalizeBranch(branch), "#", "+"))
 }
 
 func (r *VcsRepository) createBranchFilterRegex(key string) (*php.Regexp, error) {
@@ -927,7 +960,7 @@ func (r *VcsRepository) cachedPackageVersion(version, identifier string, isDefau
 
 	cached := r.versionCache.VersionPackage(version, identifier)
 	if cached == false {
-		r.writeVeryVerbose("<warning>Skipped " + version + ", no composer file (cached from ref " + identifier + ")</warning>")
+		r.writeVeryVerbose("<warning>Skipped " + console.Escape(version) + ", no composer file (cached from ref " + identifier + ")</warning>")
 
 		return nil, true, nil
 	}
@@ -937,7 +970,7 @@ func (r *VcsRepository) cachedPackageVersion(version, identifier string, isDefau
 		return nil, false, nil
 	}
 
-	r.writeVerbose("Found cached composer.json of <info>" + r.label() + "</info> (<comment>" + version + "</comment>)")
+	r.writeVerbose("Found cached composer.json of <info>" + r.label() + "</info> (<comment>" + console.Escape(version) + "</comment>)")
 
 	cachedPackage = cachedPackage.Clone()
 	cachedPackage.Delete("default-branch")
@@ -959,7 +992,7 @@ func (r *VcsRepository) cachedPackageVersion(version, identifier string, isDefau
 	}
 
 	if existingPackage != nil {
-		r.writeVeryVerbose("<warning>Skipped cached version " + version + ", it conflicts with an another tag (" + existingPackage.PrettyVersion() + ") as both resolve to " + versionNormalized + " internally</warning>")
+		r.writeVeryVerbose("<warning>Skipped cached version " + console.Escape(version) + ", it conflicts with an another tag (" + existingPackage.PrettyVersion() + ") as both resolve to " + versionNormalized + " internally</warning>")
 
 		return nil, false, nil
 	}

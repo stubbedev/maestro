@@ -251,8 +251,26 @@ func (i *Installer) Run() (int, error) {
 	}
 
 	// Composer's run() disables PHP's cycle collector (plugin code runs
-	// so), until after the post event
+	// so), until after the post event, and enables it again on every exit
+	// path if it was enabled (as PHP's ini has it before any run)
+	gcEnabled, gcTouched := util.PHPGC()
+	gcWasEnabled := gcEnabled || !gcTouched
 	util.SetPHPGC(false)
+	defer func() {
+		if gcWasEnabled {
+			util.SetPHPGC(true)
+		}
+	}()
+
+	return i.doRun(gcWasEnabled)
+}
+
+// doRun ports doRun: run's work once PHP's cycle collector is off.
+func (i *Installer) doRun(gcWasEnabled bool) (int, error) {
+	if i.runtime != nil {
+		i.runtime.PushFrame(`Composer\Installer->doRun`, i, gcWasEnabled)
+		defer i.runtime.PopFrame()
+	}
 
 	if i.updateAllowList != nil && i.updateMirrors {
 		return 0, &util.RuntimeError{Message: "The installer options updateMirrors and updateAllowList are mutually exclusive."}
@@ -525,7 +543,9 @@ func (i *Installer) Run() (int, error) {
 		}
 	}
 
-	util.SetPHPGC(true)
+	if gcWasEnabled {
+		util.SetPHPGC(true)
+	}
 
 	return i.runAudit(lockedRepository, localRepo)
 }
@@ -809,7 +829,11 @@ func (i *Installer) doUpdate(localRepo repository.InstalledRepositoryInterface, 
 		}
 	}
 
-	exitCode, err := i.extractDevPackages(i.lockTransaction, platformRepo, aliases, policy, lockedRepository)
+	devPolicy, err := i.createPolicy(true, request)
+	if err != nil {
+		return 0, err
+	}
+	exitCode, err := i.extractDevPackages(i.lockTransaction, platformRepo, aliases, devPolicy, lockedRepository)
 	if err != nil || exitCode != 0 {
 		return exitCode, err
 	}
@@ -929,14 +953,8 @@ func (i *Installer) doUpdate(localRepo repository.InstalledRepositoryInterface, 
 
 // lockDataInput is the lock data of the update's lock transaction.
 func (i *Installer) lockDataInput(platformReqs, platformDevReqs, aliases *php.Array) (locker.LockDataInput, error) {
-	packages, err := i.lockTransaction.NewLockPackages(false, i.updateMirrors)
-	if err != nil {
-		return locker.LockDataInput{}, err
-	}
-	devPackages, err := i.lockTransaction.NewLockPackages(true, i.updateMirrors)
-	if err != nil {
-		return locker.LockDataInput{}, err
-	}
+	packages := i.lockTransaction.NewLockPackages(false, i.updateMirrors)
+	devPackages := i.lockTransaction.NewLockPackages(true, i.updateMirrors)
 	platformOverrides, err := i.configArray("platform")
 	if err != nil {
 		return locker.LockDataInput{}, err
@@ -1029,11 +1047,7 @@ func (i *Installer) extractDevPackages(lockTransaction *resolver.LockTransaction
 	}
 	arrayLoader := loader.NewArrayLoader(nil, true)
 	arrayDumper := dumper.ArrayDumper{}
-	lockPackages, err := lockTransaction.NewLockPackages(false, false)
-	if err != nil {
-		return 0, err
-	}
-	for _, p := range lockPackages {
+	for _, p := range lockTransaction.NewLockPackages(false, false) {
 		dumped, err := arrayDumper.Dump(p)
 		if err != nil {
 			return 0, err
@@ -1090,7 +1104,9 @@ func (i *Installer) extractDevPackages(lockTransaction *resolver.LockTransaction
 		return 0, err
 	}
 
-	return 0, lockTransaction.SetNonDevPackages(nonDevLockTransaction)
+	lockTransaction.SetNonDevPackages(nonDevLockTransaction)
+
+	return 0, nil
 }
 
 func (i *Installer) doInstall(localRepo repository.InstalledRepositoryInterface, alreadySolved bool) (int, error) {

@@ -386,7 +386,7 @@ func (r *Runtime) registerLocker() {
 
 		return l.SetLockData(in, !a.has(11) || a.boolean(11))
 	})
-	// updateHash($composerJson, $dataProcessor): a PHP processor runs
+	// updateHash($composerJson, $dataProcessor, $vendorDir): a PHP processor runs
 	// first, on the data maestro will write, so that its exception leaves
 	// the lock file untouched, as in Composer.
 	method("updateHash", func(l *locker.Locker, a args) (any, error) {
@@ -394,7 +394,7 @@ func (r *Runtime) registerLocker() {
 		if a.has(2) {
 			contents, err := os.ReadFile(a.str(1))
 			if err != nil {
-				return nil, l.UpdateHash(a.str(1), nil)
+				return nil, l.UpdateHash(a.str(1), nil, a.str(3))
 			}
 			data, err := l.JSONFile().Read()
 			if err != nil {
@@ -420,7 +420,7 @@ func (r *Runtime) registerLocker() {
 			processor = func(*php.Array) *php.Array { return processed }
 		}
 
-		return nil, l.UpdateHash(a.str(1), processor)
+		return nil, l.UpdateHash(a.str(1), processor, a.str(3))
 	})
 	method("isLocked", func(l *locker.Locker, _ args) (any, error) { return l.IsLocked() })
 	method("isFresh", func(l *locker.Locker, _ args) (any, error) { return l.IsFresh() })

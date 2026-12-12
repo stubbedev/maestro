@@ -42,7 +42,7 @@ func TestPHPClass(t *testing.T) {
 
 // The symfony/process and symfony/finder exceptions maestro raises carry
 // their library classes (vendor/symfony/process/Process.php,
-// vendor/symfony/finder/Finder.php of Composer 2.10.3's vendor).
+// vendor/symfony/finder/Finder.php of the pinned Composer's vendor).
 func TestSymfonyExceptionClasses(t *testing.T) {
 	missing := t.TempDir() + "/missing"
 

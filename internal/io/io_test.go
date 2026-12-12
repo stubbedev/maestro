@@ -40,26 +40,26 @@ func (f *fakeInput) IsInteractive() bool {
 type writeCall struct {
 	message string
 	newline bool
-	options int
+	options console.OutputOptions
 }
 
 // fakeOutput is the OutputInterface / ConsoleOutputInterface mock.
 type fakeOutput struct {
 	console.Output
-	verbosity int
+	verbosity console.Verbosity
 	decorated bool
 	errOut    console.Output
 	writes    []writeCall
 	verbCalls int
 }
 
-func (f *fakeOutput) Verbosity() int {
+func (f *fakeOutput) Verbosity() console.Verbosity {
 	f.verbCalls++
 
 	return f.verbosity
 }
 func (f *fakeOutput) IsDecorated() bool { return f.decorated }
-func (f *fakeOutput) Write(message string, newline bool, options int) {
+func (f *fakeOutput) Write(message string, newline bool, options console.OutputOptions) {
 	f.writes = append(f.writes, writeCall{message, newline, options})
 }
 
@@ -135,7 +135,7 @@ func TestConsoleIO_Write(t *testing.T) {
 	if out.verbCalls != 1 {
 		t.Errorf("getVerbosity called %d times", out.verbCalls)
 	}
-	want := []writeCall{{"some information about something", false, console.VerbosityNormal}}
+	want := []writeCall{{"some information about something", false, console.VerbosityNormal.Options()}}
 	if !reflect.DeepEqual(out.writes, want) {
 		t.Errorf("writes = %#v", out.writes)
 	}
@@ -149,7 +149,7 @@ func TestConsoleIO_WriteError(t *testing.T) {
 	if out.verbCalls != 1 || out.errCalls != 1 {
 		t.Errorf("getVerbosity %d, getErrorOutput %d calls", out.verbCalls, out.errCalls)
 	}
-	want := []writeCall{{"some information about something", false, console.VerbosityNormal}}
+	want := []writeCall{{"some information about something", false, console.VerbosityNormal.Options()}}
 	if !reflect.DeepEqual(out.writes, want) {
 		t.Errorf("writes = %#v", out.writes)
 	}
@@ -223,6 +223,36 @@ func TestConsoleIO_OverwriteErrorWithoutDecorationWritesNoBackspaces(t *testing.
 	w := written(out.fakeOutput)
 	if strings.Contains(w, "\x08") || !strings.Contains(w, "Loading composer repositories with package information") {
 		t.Errorf("written = %q", w)
+	}
+}
+
+func TestConsoleIO_OverwriteSanitizesMessages(t *testing.T) {
+	out := &fakeOutput{verbosity: console.VerbosityNormal}
+	io := NewConsoleIO(&fakeInput{}, out, &fakeHelperSet{})
+	io.Overwrite("Reading \x1B[2Jbranch\x08", true, -1, Normal)
+	io.OverwriteError("Reading \x1B]0;title\x07tag", true, -1, Normal)
+
+	var got []string
+	for _, w := range out.writes {
+		got = append(got, w.message)
+	}
+	if want := []string{"Reading branch", "Reading tag"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("written = %q, want %q", got, want)
+	}
+}
+
+func TestConsoleIO_SanitizeKeepsEscapedMarkupEscaped(t *testing.T) {
+	cases := []struct{ name, input, expected string }{
+		{"ESC before tag chars", "a\x1B<fg=nope\x1B>b\x1B</\x1B>", "a<fg=nope>b</>"},
+		{"CSI before tag chars", "a\x1B[<fg=nope\x1B[1>b", "a<fg=nope1>b"},
+		{"OSC before tag chars", "a\x1B]\x1B<fg=nope\x1B]\x1B>b", "a<fg=nope>b"},
+		{"ST is still removed", "a\x1B]0;title\x1B\\b\x1B\\c", "abc"},
+	}
+	formatter := console.NewOutputFormatter(true)
+	for _, c := range cases {
+		if got := formatter.Format(Sanitize(console.Escape(c.input), true)); got != c.expected {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.expected)
+		}
 	}
 }
 
@@ -395,6 +425,11 @@ func TestConsoleIO_Sanitize(t *testing.T) {
 		{"CSI erase sequences", "Clear\x1B[2J\x1B[K\x1B[1KScreen", true, "ClearScreen"},
 		{"Hyperlink OSC 8", "Click \x1B]8;;https://example.com\x1B\\here\x1B]8;;\x1B\\ for link", true, "Click here for link"},
 		{"Mixed content with complex sequences", "\x1B[1;33mWarning:\x1B[0m File\x1B[31m not\x1B[0m found\n\x1B[2KRetrying...", true, "Warning: File not found\nRetrying..."},
+		{"lone ESC before a line break", "Hello\x1B\n[31mWorld\x1B\r\n[0m", true, "Hello\n[31mWorld\r\n[0m"},
+		{"lone ESC at the end", "Hello\x1B", true, "Hello"},
+		{"remaining C0 controls and DEL", "Hello\x1C\x1D\x1E\x1F\x7FWorld", true, "HelloWorld"},
+		{"C1 controls", "Hello\u009B31mWorld\u0085\u009D", true, "Hello31mWorld"},
+		{"C1 controls (no newlines)", "Hello\u009B31m\x1FWorld\x1B\n", false, "Hello31mWorld"},
 		{"malformed UTF-8 single byte", "Hello\xFFWorld", true, "Hello?World"},
 		{"malformed UTF-8 multiple bytes", "Test\xC3\x28Data", true, "Test?(Data"},
 		{"malformed UTF-8 with ANSI escape", "Line\xFF\x1B[31mColor\xFE", true, "Line?Color?"},
@@ -402,8 +437,6 @@ func TestConsoleIO_Sanitize(t *testing.T) {
 		{"mixed valid and invalid UTF-8", "Hello\xFF世界\xFETest", true, "Hello?世界?Test"},
 		// beyond Composer's provider
 		{"OSC without terminator before newline", "a\x1B]0;t\nb", true, "a0;t\nb"},
-		{"ESC before newline kept", "a\x1B\nb", true, "a\x1B\nb"},
-		{"trailing ESC kept", "a\x1B", true, "a\x1B"},
 		{"ESC multibyte", "a\x1Bé!", true, "a!"},
 	}
 	for _, c := range cases {
@@ -445,13 +478,13 @@ func TestConsoleIO_Log(t *testing.T) {
 	io.Log("custom", "c", nil)
 
 	want := []writeCall{
-		{`<error>e {"a":"b/ü"}</error>`, true, console.VerbosityNormal},
-		{"<warning>w</warning>", true, console.VerbosityNormal},
-		{"<info>n</info>", true, console.VerbosityVerbose},
-		{"<info>i</info>", true, console.VerbosityVeryVerbose},
-		{"d [1]", true, console.VerbosityDebug},
-		{"<error>em</error>", true, console.VerbosityNormal},
-		{"c", true, console.VerbosityDebug},
+		{`<error>e {"a":"b/ü"}</error>`, true, console.VerbosityNormal.Options()},
+		{"<warning>w</warning>", true, console.VerbosityNormal.Options()},
+		{"<info>n</info>", true, console.VerbosityVerbose.Options()},
+		{"<info>i</info>", true, console.VerbosityVeryVerbose.Options()},
+		{"d [1]", true, console.VerbosityDebug.Options()},
+		{"<error>em</error>", true, console.VerbosityNormal.Options()},
+		{"c", true, console.VerbosityDebug.Options()},
 	}
 	if !reflect.DeepEqual(out.writes, want) {
 		t.Errorf("writes = %#v", out.writes)
@@ -466,12 +499,22 @@ func TestConsoleIO_WriteRawAndVerbosity(t *testing.T) {
 	io.Write("quiet\x1B[0m", false, Quiet)
 
 	want := []writeCall{
-		{"<info>\x1Braw</info>", true, console.VerbosityNormal | console.OutputRaw},
-		{"quiet", false, console.VerbosityQuiet},
+		{"<info>\x1Braw</info>", true, console.VerbosityNormal.Options() | console.OutputRaw},
+		{"quiet", false, console.VerbosityQuiet.Options()},
 	}
 	if !reflect.DeepEqual(out.writes, want) {
 		t.Errorf("writes = %#v", out.writes)
 	}
+}
+
+func TestConsoleIO_WriteUndefinedVerbosityPanics(t *testing.T) {
+	io := NewConsoleIO(&fakeInput{}, &fakeOutput{verbosity: console.VerbosityDebug}, &fakeHelperSet{})
+	defer func() {
+		if r := recover(); r != "io: undefined verbosity 3" {
+			t.Errorf("recovered %v, want the undefined verbosity panic", r)
+		}
+	}()
+	io.Write("message", true, Verbosity(3))
 }
 
 func TestConsoleIO_Timestamps(t *testing.T) {

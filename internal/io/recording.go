@@ -7,6 +7,7 @@ package io
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"slices"
 )
 
@@ -165,10 +166,12 @@ func ReadRecording(b []byte) (*Recording, []byte, error) {
 		}
 		s.newline, s.stderr, s.raw = flags&1 != 0, flags&2 != 0, flags&4 != 0
 		verbosity, ok := uvarint()
-		if !ok || verbosity > uint64(Debug) {
+		if !ok {
 			return nil, nil, errRecording
 		}
-		s.verbosity = Verbosity(verbosity)
+		if s.verbosity, ok = decodeVerbosity(s.kind, verbosity); !ok {
+			return nil, nil, fmt.Errorf("%w: undefined verbosity %d", errRecording, verbosity)
+		}
 		n, ok := uvarint()
 		if !ok || n > uint64(len(b)) || (s.kind == stepLastMessage && n != 1) {
 			return nil, nil, errRecording
@@ -185,4 +188,19 @@ func ReadRecording(b []byte) (*Recording, []byte, error) {
 	}
 
 	return r, b, nil
+}
+
+// decodeVerbosity reads a step's verbosity: one of the IOInterface levels
+// for a write, none (0) for a last message.
+func decodeVerbosity(kind stepKind, n uint64) (Verbosity, bool) {
+	if kind == stepLastMessage {
+		return 0, n == 0
+	}
+	if n > uint64(Debug) {
+		return 0, false
+	}
+	v := Verbosity(n)
+	_, ok := consoleLevel(v)
+
+	return v, ok
 }

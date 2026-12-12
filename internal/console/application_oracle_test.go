@@ -51,7 +51,7 @@ type applicationOracle struct {
 	Render []struct {
 		Exception int
 		Columns   int
-		Verbosity int
+		Verbosity Verbosity
 		Decorated bool
 		Output    ostr
 		Error     *string
@@ -116,7 +116,7 @@ func TestOracle_ApplicationRenderThrowable(t *testing.T) {
 		var buf bytes.Buffer
 		out := NewStreamOutput(&buf, c.Verbosity, &c.Decorated, nil)
 		app.RenderThrowable(exceptions[c.Exception], out)
-		name := strconv.Itoa(c.Exception) + "/" + strconv.Itoa(c.Columns) + "/" + strconv.Itoa(c.Verbosity) + "/" + strconv.FormatBool(c.Decorated)
+		name := strconv.Itoa(c.Exception) + "/" + strconv.Itoa(c.Columns) + "/" + strconv.Itoa(int(c.Verbosity)) + "/" + strconv.FormatBool(c.Decorated)
 		got := php.NormalizeEOL(buf.String())
 		if strings.Contains(got, "\x1b") != c.Decorated {
 			t.Errorf("%s: escape sequences in %q, decorated %v", name, got, c.Decorated)
@@ -330,8 +330,8 @@ func (*oracleDumpCommand) Execute(in Input, out Output) (int, error) {
 
 		return "0"
 	}
-	out.Writeln("verbosity=" + strconv.Itoa(out.Verbosity()) + " decorated=" + b(out.IsDecorated()) + " interactive=" + b(in.IsInteractive()))
-	out.Write("<info>styled</info>", true, VerbosityVerbose)
+	out.Writeln("verbosity=" + strconv.Itoa(int(out.Verbosity())) + " decorated=" + b(out.IsDecorated()) + " interactive=" + b(in.IsInteractive()))
+	out.Write("<info>styled</info>", true, VerbosityVerbose.Options())
 
 	return phpIntval(StringOption(in, "opt")), nil
 }

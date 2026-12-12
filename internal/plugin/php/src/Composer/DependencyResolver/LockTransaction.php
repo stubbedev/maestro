@@ -29,6 +29,11 @@ class LockTransaction extends \Composer\DependencyResolver\Transaction
         Remote::unsupported(self::class, '__construct');
     }
 
+    public static function validateLocalPaths(\Composer\Package\BasePackage $package): void
+    {
+        Rpc::call('transaction.validateLocalPaths', [$package]);
+    }
+
     public function getAliases(array $aliases): array
     {
         $usedAliases = [];

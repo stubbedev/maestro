@@ -53,6 +53,9 @@ func (d *SvnDownloader) doInstall(p pkg.PackageInterface, path, url string) erro
 	vcsutil.SvnCleanEnv()
 
 	ref := p.SourceReference().S
+	if err := assertValidReference(ref); err != nil {
+		return err
+	}
 
 	if repoConfig, ok := vcsRepoConfig(p); ok {
 		if v, ok := repoConfig.Get("svn-cache-credentials"); ok {
@@ -70,6 +73,9 @@ func (d *SvnDownloader) doUpdate(_, target pkg.PackageInterface, path, url strin
 	vcsutil.SvnCleanEnv()
 
 	ref := target.SourceReference().S
+	if err := assertValidReference(ref); err != nil {
+		return err
+	}
 
 	if !d.hasMetadataRepository(path) {
 		return &util.RuntimeError{Message: "The .svn directory is missing from " + path + ", see https://getcomposer.org/commit-deps for more information"}

@@ -1,4 +1,4 @@
-// Ports the restart of composer/xdebug-handler 3.0.5
+// Ports the restart of composer/xdebug-handler 3.1.0
 // (vendor/composer/xdebug-handler/src/XdebugHandler.php: prepareRestart,
 // writeTmpIni, mergeLoadedConfig, getAllIniFiles, setEnvironment, and
 // check()'s restarted branch with setEnvRestartSettings), which

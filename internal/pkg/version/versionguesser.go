@@ -5,8 +5,10 @@
 package version
 
 import (
+	"maps"
 	"math"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -183,6 +185,8 @@ func (g *VersionGuesser) guess(packageConfig guessConfig, path string) (*loader.
 		return guessed, err
 	}
 
+	g.prefetchOtherVcs(path)
+
 	for _, guess := range [...]func(guessConfig, string) (*versionData, error){
 		g.guessHgVersion,
 		func(_ guessConfig, path string) (*versionData, error) { return g.guessFossilVersion(path) },
@@ -252,6 +256,14 @@ func (g *VersionGuesser) guessGitVersion(packageConfig guessConfig, path string)
 		return nil, err
 	}
 
+	// guessing only reads local data, so a partial clone must not fetch missing objects from its promisor remote
+	lazyFetch := vcs.DisableLazyFetch()
+	defer vcs.RestoreLazyFetch(lazyFetch)
+
+	return g.doGuessGitVersion(packageConfig, path)
+}
+
+func (g *VersionGuesser) doGuessGitVersion(packageConfig guessConfig, path string) (*versionData, error) {
 	var (
 		commit, version, prettyVersion       pkg.NullString
 		featureVersion, featurePrettyVersion pkg.NullString
@@ -266,7 +278,7 @@ func (g *VersionGuesser) guessGitVersion(packageConfig guessConfig, path string)
 	}
 
 	if code != 0 {
-		g.prefetchFallbacks(path)
+		g.prefetchGitFallbacks(path)
 	}
 
 	if code == 0 {
@@ -377,16 +389,18 @@ func PrefetchGuess(path string) {
 		}
 	}
 
-	util.NewProcessExecutor(nil).PrefetchEnv(util.Cmd(gitBranchCommand...), path, vcs.CleanEnvValues())
+	env := vcs.CleanEnvValues()
+	maps.Copy(env, vcs.NoLazyFetchValues())
+	util.NewProcessExecutor(nil).PrefetchEnv(util.Cmd(gitBranchCommand...), path, env)
 }
 
-// prefetchFallbacks starts at once the commands guessVersion runs one
-// after the other when the checkout at path is not on a git branch: git's
-// tag and HEAD lookups, then hg's, fossil's and svn's (deliberate
-// deviation 3: each takes a process start, and they are independent).
-// Each is still executed, and so logged and read, in Composer's order;
-// those it never reaches only ran for nothing (they change nothing).
-func (g *VersionGuesser) prefetchFallbacks(path string) {
+// prefetchGitFallbacks starts at once the git commands guessGitVersion
+// runs one after the other when the checkout at path is not on a git
+// branch: the tag and HEAD lookups (deliberate deviation 3: each takes a
+// process start, and they are independent). Each is still executed, and
+// so logged and read, in Composer's order; those it never reaches only
+// ran for nothing (they change nothing).
+func (g *VersionGuesser) prefetchGitFallbacks(path string) {
 	pf, ok := g.process.(prefetcher)
 	if !ok {
 		return
@@ -397,8 +411,18 @@ func (g *VersionGuesser) prefetchFallbacks(path string) {
 	if command, err := g.headCommitCommand(); err == nil {
 		pf.Prefetch(command, path)
 	}
+}
 
-	pf.Prefetch([]string{"hg", "branch"}, path)
+// prefetchOtherVcs starts at once fossil's and svn's commands, which the
+// guess runs one after the other once git found no version, as
+// prefetchGitFallbacks does for git's: in the environment they run in,
+// which no longer keeps git from fetching lazily.
+func (g *VersionGuesser) prefetchOtherVcs(path string) {
+	pf, ok := g.process.(prefetcher)
+	if !ok {
+		return
+	}
+
 	pf.Prefetch([]string{"fossil", "branch", "list"}, path)
 	pf.Prefetch([]string{"fossil", "tag", "list"}, path)
 	pf.Prefetch([]string{"svn", "info", "--xml"}, path)
@@ -457,15 +481,12 @@ func (g *VersionGuesser) versionFromGitTags(path string) (version, prettyVersion
 }
 
 func (g *VersionGuesser) guessHgVersion(packageConfig guessConfig, path string) (*versionData, error) {
-	// try to fetch current version from hg branch
-	var output string
-
-	code, err := g.process.Execute([]string{"hg", "branch"}, &output, path)
-	if err != nil || code != 0 {
-		return nil, err
+	// read from the working copy directly to avoid running hg where no hg repository is present
+	branch, ok := readHgBranch(path)
+	if !ok {
+		return nil, nil
 	}
 
-	branch := php.Trim(output)
 	version := g.versionParser.NormalizeBranch(branch)
 	isFeatureBranch := strings.HasPrefix(version, "dev-")
 
@@ -477,15 +498,7 @@ func (g *VersionGuesser) guessHgVersion(packageConfig guessConfig, path string) 
 		return &versionData{version: pkg.Str(version), prettyVersion: pkg.Str(version)}, nil
 	}
 
-	// re-use the HgDriver to fetch branches (this properly includes bookmarks)
-	branches, err := g.hgBranches()
-	if err != nil {
-		return nil, err
-	}
-
-	// try to find the best (nearest) version branch to assume this feature's version
-	v, pretty, err := g.guessFeatureVersion(packageConfig, pkg.Str(version), branches,
-		[]string{"hg", "log", "-r", "not ancestors('%candidate%') and ancestors('%branch%')", "--template", `"{node}\n"`}, path)
+	v, pretty, err := g.guessHgFeatureVersion(packageConfig, version, path)
 	if err != nil {
 		return nil, err
 	}
@@ -497,6 +510,61 @@ func (g *VersionGuesser) guessHgVersion(packageConfig guessConfig, path string) 
 		featureVersion:       pkg.Str(version),
 		featurePrettyVersion: pkg.Str(version),
 	}, nil
+}
+
+// guessHgFeatureVersion runs hg with HGRCSKIPREPO set: the repository's
+// own hgrc (hooks, extensions, ..) is not needed to list branches,
+// supported by hg 5.7+.
+func (g *VersionGuesser) guessHgFeatureVersion(packageConfig guessConfig, version, path string) (pkg.NullString, pkg.NullString, error) {
+	skipRepoConfig, wasSet := util.GetEnv(envHgSkipRepoConfig)
+	util.PutEnv(envHgSkipRepoConfig, "1")
+	defer func() {
+		if wasSet {
+			util.PutEnv(envHgSkipRepoConfig, skipRepoConfig)
+		} else {
+			util.ClearEnv(envHgSkipRepoConfig)
+		}
+	}()
+
+	// re-use the HgDriver to fetch branches (this properly includes bookmarks)
+	branches, err := g.hgBranches()
+	if err != nil {
+		return pkg.NullString{}, pkg.NullString{}, err
+	}
+
+	// try to find the best (nearest) version branch to assume this feature's version
+	return g.guessFeatureVersion(packageConfig, pkg.Str(version), branches,
+		[]string{"hg", "log", "-r", "not ancestors('%candidate%') and ancestors('%branch%')", "--template", `"{node}\n"`}, path)
+}
+
+const envHgSkipRepoConfig = "HGRCSKIPREPO"
+
+// readHgBranch ports VersionGuesser::readHgBranch: the current branch of
+// the hg working copy path is within, false outside of one.
+func readHgBranch(path string) (string, bool) {
+	dir, ok := php.Realpath(path)
+	for ok {
+		if info, err := os.Stat(filepath.Join(dir, ".hg")); err == nil && info.IsDir() {
+			// the file only exists once a branch was set explicitly
+			branch := ""
+			if content, err := os.ReadFile(filepath.Join(dir, ".hg", "branch")); err == nil {
+				branch = php.Trim(string(content))
+			}
+			if branch == "" {
+				return "default", true
+			}
+
+			return branch, true
+		}
+
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+
+	return "", false
 }
 
 var (
@@ -619,6 +687,11 @@ func (g *VersionGuesser) guessFeatureVersion(packageConfig guessConfig, version 
 		if feature, err := isFeature(packageConfig, candidateVersion); err != nil {
 			return pkg.NullString{}, pkg.NullString{}, err
 		} else if feature {
+			continue
+		}
+
+		// a branch name starting with a dash could be parsed as an option by the command
+		if strings.HasPrefix(candidate, "-") {
 			continue
 		}
 

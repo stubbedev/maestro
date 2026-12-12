@@ -1,6 +1,7 @@
 package vcs
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,14 +35,7 @@ func newGitFixture(t *testing.T) string {
 
 	run := func(args ...string) {
 		t.Helper()
-
-		cmd := exec.Command("git", args...)
-		cmd.Dir = repo
-		cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
-
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("Failed to execute git %s: %v\n%s", strings.Join(args, " "), err, out)
-		}
+		runGit(t, repo, args...)
 	}
 
 	write := func(name, content string) {
@@ -111,6 +105,23 @@ func newGitFixture(t *testing.T) string {
 	return repo
 }
 
+func runGit(t *testing.T, repo string, args ...string) string {
+	t.Helper()
+
+	cmd := exec.Command("git", args...)
+	cmd.Dir = repo
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
+
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("Failed to execute git %s: %v\n%s%s", strings.Join(args, " "), err, out, stderr.String())
+	}
+
+	return strings.TrimSpace(string(out))
+}
+
 func newFixtureRepository(t *testing.T, ioi io.IO, opts Options) (*VcsRepository, string) {
 	t.Helper()
 
@@ -137,7 +148,7 @@ func prettyVersions(t *testing.T, r repository.RepositoryInterface) []string {
 	return versions
 }
 
-func assertLoadedVersions(t *testing.T, filters []any, expected []string) []pkg.PackageInterface {
+func assertLoadedVersions(t *testing.T, filters []any, rootRequiredBranches map[string][]string, expected []string) []pkg.PackageInterface {
 	t.Helper()
 
 	repo := newGitFixture(t)
@@ -145,6 +156,7 @@ func assertLoadedVersions(t *testing.T, filters []any, expected []string) []pkg.
 
 	r, err := NewVcsRepository(php.ArrayOf(append([]any{"url", repo, "type", "vcs"}, filters...)...), io.NewNullIO(), cfg.ForHTTP(), httpmock.New(), nil, Options{})
 	noErr(t, err)
+	r.SetRootRequiredBranches(rootRequiredBranches)
 
 	packages, err := r.Packages()
 	noErr(t, err)
@@ -181,7 +193,7 @@ func TestVcsRepository_LoadVersions(t *testing.T) {
 		"9999999-dev", // alias of dev-master
 	}
 
-	for _, p := range assertLoadedVersions(t, nil, expected) {
+	for _, p := range assertLoadedVersions(t, nil, nil, expected) {
 		if _, ok := p.PublishedDate(); ok {
 			t.Errorf("published-time from composer.json must not be trusted for %s", p.PrettyVersion())
 		}
@@ -210,7 +222,51 @@ func TestVcsRepository_LoadVersionsWithOnlyBranchesFilter(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			assertLoadedVersions(t, []any{"only-branches", tc.onlyBranches}, tc.expected)
+			assertLoadedVersions(t, []any{"only-branches", tc.onlyBranches}, nil, tc.expected)
+		})
+	}
+}
+
+func TestVcsRepository_RootRequiredBranchesBypassOnlyBranchesFilter(t *testing.T) {
+	t.Parallel()
+
+	defaultVersions := []string{"0.6.0", "1.0.0", "dev-master", "9999999-dev"}
+
+	for _, tc := range []struct {
+		name                 string
+		filters              []any
+		rootRequiredBranches map[string][]string
+		expected             []string
+	}{
+		{
+			"required branches are kept",
+			[]any{"only-branches", php.ListOf()},
+			map[string][]string{"a/b": {"dev-feature-b", "1.0.9999999.9999999-dev"}},
+			append(slices.Clone(defaultVersions), "dev-feature-b", "1.0.x-dev"),
+		},
+		{
+			"branches required for another package are not kept",
+			[]any{"only-branches", php.ListOf()},
+			map[string][]string{"other/package": {"dev-feature-b"}},
+			defaultVersions,
+		},
+		{
+			"branches with # in their name match their + version",
+			[]any{"only-branches", php.ListOf()},
+			map[string][]string{"a/b": {"dev-foo+bar"}},
+			append(slices.Clone(defaultVersions), "dev-foo+bar"),
+		},
+		{
+			"exclude-branches still applies",
+			[]any{"only-branches", php.ListOf(), "exclude-branches", php.ListOf("feature-*")},
+			map[string][]string{"a/b": {"dev-feature-b", "1.0.9999999.9999999-dev"}},
+			append(slices.Clone(defaultVersions), "1.0.x-dev"),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			assertLoadedVersions(t, tc.filters, tc.rootRequiredBranches, tc.expected)
 		})
 	}
 }
@@ -247,7 +303,7 @@ func TestVcsRepository_LoadVersionsWithExcludeBranchesFilter(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			assertLoadedVersions(t, tc.filters, tc.expected)
+			assertLoadedVersions(t, tc.filters, nil, tc.expected)
 		})
 	}
 }
@@ -401,6 +457,34 @@ func TestVcsRepository_VeryVerboseScan(t *testing.T) {
 	}
 }
 
+func TestVcsRepository_EscapesMarkupInTagAndBranchNames(t *testing.T) {
+	t.Parallel()
+
+	repo := newGitFixture(t)
+	head := runGit(t, repo, "rev-parse", "HEAD")
+	f, err := os.OpenFile(filepath.Join(repo, ".git", "packed-refs"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	noErr(t, err)
+	_, err = f.WriteString(head + " refs/heads/<error>branch\n" + head + " refs/tags/<error>tag\n")
+	noErr(t, errors.Join(err, f.Close()))
+
+	ioi := newTestIO()
+	ioi.veryVerbose = true
+	r, err := NewVcsRepository(php.ArrayOf("url", repo, "type", "vcs"), ioi, newConfig(t, t.TempDir()).ForHTTP(), httpmock.New(), nil, Options{})
+	noErr(t, err)
+	_, err = r.Packages()
+	noErr(t, err)
+
+	msgs := ioi.messages()
+	for _, want := range []string{
+		`<warning>Skipped tag \<error\>tag, invalid tag name</warning>`,
+		`Reading composer.json of <info>a/b</info> (<comment>\<error\>branch</comment>)`,
+	} {
+		if !slices.Contains(msgs, want) {
+			t.Errorf("missing message %q in\n%s", want, strings.Join(msgs, "\n"))
+		}
+	}
+}
+
 // fakeVersionCache is a VersionCacheInterface answering from a map:
 // version => package data or false.
 type fakeVersionCache map[string]any
@@ -502,7 +586,7 @@ func TestVcsRepository_RegisteredTypes(t *testing.T) {
 		}
 	}
 
-	// as in Composer 2.10.3, "forgejo" is a driver of "vcs" repositories,
+	// as in the pinned Composer, "forgejo" is a driver of "vcs" repositories,
 	// not a repository type
 	if slices.Contains(rm.RepositoryTypes(), "forgejo") {
 		t.Error("type forgejo is registered")

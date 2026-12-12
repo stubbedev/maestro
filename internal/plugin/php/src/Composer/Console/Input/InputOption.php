@@ -1,8 +1,8 @@
 <?php
 
 /*
- * maestro's plugin shim: Composer\Console\Input\InputOption, with Composer
- * 2.11.0's behaviour: Symfony's InputOption with suggested values (the
+ * maestro's plugin shim: Composer\Console\Input\InputOption, with the pinned
+ * Composer's behaviour: Symfony's InputOption with suggested values (the
  * backport of symfony/console 6.1's), for completion.
  * Written for PHP 7.2.5 to 8.5.
  */

@@ -74,7 +74,8 @@ func oracleGolden(t testing.TB) *php.Array {
 	return jsonArray(t, string(content))
 }
 
-// oracleEnv is the PHP that ran solve.php, as the problem messages see it.
+// oracleEnv is the PHP tools/oracle/environment.php pins for the
+// problem messages of solve.php.
 type oracleEnv struct {
 	extensions []string
 	iniFiles   []string
@@ -265,11 +266,7 @@ func solveOracle(t testing.TB, data oracleData, env Environment) oracleResult {
 	}
 
 	result.rules = solver.RuleSetSize()
-	lockPackages, err := transaction.NewLockPackages(false, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, p := range lockPackages {
+	for _, p := range transaction.NewLockPackages(false, false) {
 		result.lock = append(result.lock, p.PrettyName()+" "+p.PrettyVersion()+" "+p.Version())
 	}
 	for _, op := range transaction.Operations() {

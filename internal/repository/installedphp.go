@@ -20,7 +20,7 @@ var installedPhpPattern = php.MustCompile(`{(?(DEFINE)
    (?<boolean> true | false | null )
    (?<strings> (?&string) (?: \s*+ \. \s*+ (?&string))*+ )
    (?<string>  (?: " (?:[^"\\$]*+ | \\ ["\\0] )* " | ' (?:[^'\\]*+ | \\ ['\\] )* ' ) )
-   (?<array>   array\( \s*+ (?: (?:(?&number)|(?&strings)) \s*+ => \s*+ (?: (?:__DIR__ \s*+ \. \s*+)? (?&strings) | (?&value) ) \s*+, \s*+ )*+  \s*+ \) )
+   (?<array>   array \s*+ \( \s*+ (?: (?:(?&number)|(?&strings)) \s*+ => \s*+ (?: (?:__DIR__ \s*+ \. \s*+)? (?&strings) | (?&value) ) \s*+, \s*+ )*+  \s*+ \) )
    (?<value>   (?: (?&number) | (?&boolean) | (?&strings) | (?&array) ) )
 )
 ^<\?php\s++return\s++(?&array)\s*+;$}ix`)
@@ -156,7 +156,12 @@ func (p *phpLiteralParser) value() (any, bool) {
 		return p.number()
 	case c == '\'' || c == '"':
 		return p.strings()
-	case p.consumeFold("array("):
+	case p.consumeFold("array"):
+		p.skipSpace()
+		if !p.consume("(") {
+			return nil, false
+		}
+
 		return p.array()
 	case p.consumeFold("true"):
 		return true, true

@@ -1,6 +1,6 @@
 // Ports src/JsonSchema/SchemaStorage.php, src/JsonSchema/Uri/UriResolver.php,
 // src/JsonSchema/Uri/UriRetriever.php and src/JsonSchema/Entity/JsonPointer.php
-// of justinrainbow/json-schema 6.14.0.
+// of justinrainbow/json-schema 6.16.0.
 
 package jsonschema
 
@@ -17,10 +17,13 @@ import (
 // InternalProvidedSchemaURI is SchemaStorage::INTERNAL_PROVIDED_SCHEMA_URI.
 const InternalProvidedSchemaURI = "internal://provided-schema/"
 
-// Draft identifiers (DraftIdentifiers::DRAFT_3, DRAFT_4) without fragment.
+// Draft identifiers (DraftIdentifiers::DRAFT_3, DRAFT_4, DRAFT_2019_09,
+// DRAFT_2020_12) without fragment.
 const (
-	draft3NoFragment = "http://json-schema.org/draft-03/schema"
-	draft4NoFragment = "http://json-schema.org/draft-04/schema"
+	draft3NoFragment      = "http://json-schema.org/draft-03/schema"
+	draft4NoFragment      = "http://json-schema.org/draft-04/schema"
+	draft201909NoFragment = "https://json-schema.org/draft/2019-09/schema"
+	draft202012NoFragment = "https://json-schema.org/draft/2020-12/schema"
 )
 
 // SchemaError is an exception json-schema throws while loading or resolving
@@ -69,13 +72,11 @@ func (v *Validator) addSchema(id string, schema any, retrieve bool) {
 
 	baseID := id
 	if o, ok := schema.(*php.Object); ok {
-		if rootID, ok := findSchemaIDInObject(o); ok && rootID != id {
-			baseID, _ = resolveURI(rootID, id, true)
-		}
+		baseID = v.registerIdentifiers(o, id)
 	}
 
 	v.scanMembersForSubschemas(schema, baseID, "")
-	v.expandRefs(schema, id, "")
+	v.expandRefs(schema, id, "", false)
 	v.schemas[id] = schema
 }
 
@@ -107,25 +108,40 @@ func arrayToObjectRecursive(a *php.Array) any {
 }
 
 // expandRefs ports SchemaStorage::expandRefs; parentProperty is the last
-// entry of PHP's $propertyStack ("" when empty).
-func (v *Validator) expandRefs(schema any, parentID, parentProperty string) {
+// entry of PHP's $propertyStack ("" when empty). refSeesSiblingID is true
+// below a draft 2019-09 or 2020-12 $schema, where a $ref resolves against
+// the id beside it.
+func (v *Validator) expandRefs(schema any, parentID, parentProperty string, refSeesSiblingID bool) {
 	o, ok := schema.(*php.Object)
 	if !ok {
 		if a, ok := schema.(*php.Array); ok {
 			for _, member := range a.All() {
-				v.expandRefs(member, parentID, "")
+				v.expandRefs(member, parentID, "", refSeesSiblingID)
 			}
 		}
 		return
 	}
 
+	if draft, ok := o.Get("$schema"); ok {
+		if s, ok := draft.(string); ok {
+			s = php.RtrimSet(s, "#")
+			refSeesSiblingID = s == draft201909NoFragment || s == draft202012NoFragment
+		}
+	}
+
+	childID := baseURIOf(o, parentID)
+
 	if ref, ok := o.Get("$ref"); ok {
 		if s, ok := ref.(string); ok {
-			resolved, isNull := resolveURI(s, parentID, true)
-			if isNull {
-				fail("Ref value must be a string")
+			base := parentID
+			if refSeesSiblingID {
+				base = childID
 			}
-			o.Set("$ref", parsePointer(resolved).String())
+			resolved := resolveURI(s, base, true)
+			if !isAnchorReference(resolved) {
+				resolved = parsePointer(resolved).String()
+			}
+			o.Set("$ref", resolved)
 		}
 	}
 
@@ -133,11 +149,7 @@ func (v *Validator) expandRefs(schema any, parentID, parentProperty string) {
 		if (name == "enum" || name == "const") && !isSchemaMapKeyword(parentProperty) {
 			continue
 		}
-		childID := parentID
-		if schemaID, ok := findSchemaIDInObject(o); ok && childID != schemaID {
-			childID, _ = resolveURI(schemaID, childID, true)
-		}
-		v.expandRefs(member, childID, name)
+		v.expandRefs(member, childID, name, refSeesSiblingID)
 	}
 }
 
@@ -190,13 +202,70 @@ func (v *Validator) registerAndScanSubschema(subSchema any, parentID, parentProp
 		return
 	}
 
-	childID := parentID
-	if id, ok := findSchemaIDInObject(o); ok {
-		childID, _ = resolveURI(id, parentID, true)
-		v.schemas[childID] = o
+	v.scanMembersForSubschemas(o, v.registerIdentifiers(o, parentID), parentProperty)
+}
+
+// registerIdentifiers ports SchemaStorage::registerIdentifiers: it
+// registers the names o declares (an id that is more than a fragment as a
+// schema, a plain-name fragment id or $anchor as an anchor) and returns the
+// base URI for its members.
+func (v *Validator) registerIdentifiers(o *php.Object, parentID string) string {
+	baseID := baseURIOf(o, parentID)
+
+	if schemaID, ok := findSchemaIDInObject(o); ok && schemaID != "" {
+		resolvedID := resolveURI(schemaID, parentID, true)
+		if schemaID[0] != '#' {
+			v.schemas[baseID] = o
+		}
+		if isAnchorReference(resolvedID) {
+			v.anchors[resolvedID] = o
+		}
 	}
 
-	v.scanMembersForSubschemas(o, childID, parentProperty)
+	if anchor, ok := o.Get("$anchor"); ok {
+		if s, ok := anchor.(string); ok {
+			resolved := resolveURI("#"+s, baseID, true)
+			v.anchors[resolved] = o
+		}
+	}
+
+	return baseID
+}
+
+// baseURIOf ports SchemaStorage::baseUriOf: o's id resolved against
+// parentID, without its fragment.
+func baseURIOf(o *php.Object, parentID string) string {
+	schemaID, ok := findSchemaIDInObject(o)
+	if !ok || schemaID == "" || schemaID == parentID {
+		return parentID
+	}
+	resolved := resolveURI(schemaID, parentID, true)
+	base, _, _ := strings.Cut(resolved, "#")
+
+	return base
+}
+
+// isAnchorReference ports SchemaStorage::isAnchorReference: whether the
+// fragment of uri is a plain name rather than a JSON pointer.
+func isAnchorReference(uri string) bool {
+	_, fragment, _ := strings.Cut(uri, "#")
+
+	return fragment != "" && fragment[0] != '/'
+}
+
+// resolveAnchor ports SchemaStorage::resolveAnchor.
+func (v *Validator) resolveAnchor(ref string, stack *refFrame) any {
+	filename, fragment, _ := strings.Cut(ref, "#")
+	if filename != "" {
+		v.getSchema(filename)
+	}
+
+	o, ok := v.anchors[ref]
+	if !ok {
+		fail("File: " + filename + " is found, but could not resolve anchor: #" + fragment)
+	}
+
+	return v.resolveRefSchema(o, stack)
 }
 
 // findSchemaIDInObject ports SchemaStorage::findSchemaIdInObject.
@@ -229,6 +298,10 @@ func (v *Validator) getSchema(id string) any {
 // resolveRef ports SchemaStorage::resolveRef. stack holds the schemas whose
 // $ref is being followed, to detect loops.
 func (v *Validator) resolveRef(ref string, stack *refFrame) any {
+	if isAnchorReference(ref) {
+		return v.resolveAnchor(ref, stack)
+	}
+
 	filename, fragment, _ := strings.Cut(ref, "#")
 	if filename == "" {
 		fail("Could not resolve fragment '" + parsePointer(ref).pathString() + "': no file is defined")
@@ -329,7 +402,7 @@ func (v *Validator) resolveRefSchema(refSchema any, stack *refFrame) any {
 
 // retrieveURI ports UriRetriever::retrieve($uri) (no base URI).
 func (v *Validator) retrieveURI(uri string) any {
-	resolvedURI, _ := resolveURI(uri, "", false)
+	resolvedURI := resolveURI(uri, "", false)
 	fetchURI := resolvedURI
 	parts := parseURI(resolvedURI)
 	if parts.hasFragment {
@@ -480,25 +553,35 @@ func (p uriParts) generate() string {
 	return uri
 }
 
-var schemeSlashes = php.MustCompile(`|^[^/]+://|u`)
+var (
+	schemeSlashes   = php.MustCompile(`|^[^/]+://|u`)
+	schemeOnlyColon = php.MustCompile(`|^[a-z][a-z0-9+.\-]+:|i`)
+)
 
 // resolveURI ports UriResolver::resolve; hasBase false is a null base. The
-// second result reports a null return (empty uri and null base).
-func resolveURI(uri, baseURI string, hasBase bool) (string, bool) {
+// null return for an empty uri and a null base is "".
+func resolveURI(uri, baseURI string, hasBase bool) string {
 	// treat non-uri base as local file path
 	if hasBase && !isFilterURL(baseURI) {
-		if ok, _ := schemeSlashes.IsMatch(baseURI); !ok {
+		slashes, _ := schemeSlashes.IsMatch(baseURI)
+		colon, _ := schemeOnlyColon.IsMatch(baseURI)
+		if !slashes && !colon {
 			baseURI = localFileURI(baseURI)
 		}
 	}
 
-	if uri == "" {
-		return baseURI, !hasBase
+	if uri == "" && baseURI == "" {
+		return ""
+	}
+
+	if strings.HasPrefix(uri, "#") && hasBase {
+		base, _, _ := strings.Cut(baseURI, "#")
+		return base + uri
 	}
 
 	components := parseURI(uri)
 	if php.Truthy(components.scheme) {
-		return uri, false
+		return uri
 	}
 
 	base := parseURI(baseURI)
@@ -507,11 +590,19 @@ func resolveURI(uri, baseURI string, hasBase bool) (string, bool) {
 		basePath = "/"
 	}
 	base.path = combineRelativePathWithBasePath(components.path, basePath)
-	if components.hasFragment {
-		base.fragment, base.hasFragment = components.fragment, true
+
+	reference, _, _ := strings.Cut(uri, "#")
+	hasQuery := strings.Contains(reference, "?")
+	if components.path != "" || hasQuery {
+		base.query, base.hasQuery = "", false
+	}
+	if hasQuery && components.query != "" {
+		base.query, base.hasQuery = components.query, true
 	}
 
-	return base.generate(), false
+	base.fragment, base.hasFragment = components.fragment, components.hasFragment
+
+	return base.generate()
 }
 
 // isFilterURL approximates filter_var($uri, FILTER_VALIDATE_URL) for the
@@ -568,16 +659,15 @@ func combineRelativePathWithBasePath(relativePath, basePath string) string {
 
 	dirname := basePath
 	if basePath[len(basePath)-1] != '/' {
-		dirname = php.Dirname(basePath)
+		dirname = php.DirnameOn(basePath, false)
 	}
 	combined := php.RtrimSet(dirname, "/") + "/" + php.LtrimSet(relativePath, "/")
 	collapsed := make([]string, 0, strings.Count(combined, "/")+1)
 	for segment := range strings.SplitSeq(combined, "/") {
 		if segment == ".." {
-			if len(collapsed) <= 1 {
-				fail("Unable to resolve URI '" + relativePath + "' from base '" + basePath + "'")
+			if len(collapsed) > 0 && (len(collapsed) != 1 || collapsed[0] != "") {
+				collapsed = collapsed[:len(collapsed)-1]
 			}
-			collapsed = collapsed[:len(collapsed)-1]
 		} else {
 			collapsed = append(collapsed, segment)
 		}
@@ -662,11 +752,12 @@ func buildEmbedded() map[string]any {
 		v := &Validator{
 			retrieve:   func(string) (string, error) { return text, nil },
 			schemas:    map[string]any{},
+			anchors:    map[string]*php.Object{},
 			loaded:     map[string]any{},
 			noEmbedded: true,
 		}
 		v.addSchema(uri, nil, true)
-		if len(v.schemas) == 1 {
+		if len(v.schemas) == 1 && len(v.anchors) == 0 {
 			m[uri] = v.schemas[uri]
 		}
 	}

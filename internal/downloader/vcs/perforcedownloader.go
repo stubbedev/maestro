@@ -53,6 +53,9 @@ func (d *PerforceDownloader) doInstall(p pkg.PackageInterface, path, url string)
 // label, after an "@" in its reference) into path.
 func (d *PerforceDownloader) DoInstall(p pkg.PackageInterface, path, url string) error {
 	ref := p.SourceReference().S
+	if err := assertValidReference(ref); err != nil {
+		return err
+	}
 	label := labelFromSourceReference(ref)
 
 	d.io.WriteError("Cloning "+ref, true, mio.Normal)
@@ -69,11 +72,12 @@ func (d *PerforceDownloader) DoInstall(p pkg.PackageInterface, path, url string)
 		}
 	}
 
-	if err := d.perforce.SyncCodeBase(label); err != nil {
-		return err
+	syncErr := d.perforce.SyncCodeBase(label)
+	if cleanupErr := d.perforce.CleanupClientSpec(); cleanupErr != nil {
+		return cleanupErr
 	}
 
-	return d.perforce.CleanupClientSpec()
+	return syncErr
 }
 
 // labelFromSourceReference is getLabelFromSourceReference(): what follows
@@ -122,6 +126,10 @@ func (d *PerforceDownloader) LocalChanges(pkg.PackageInterface, string) (pkg.Nul
 // commitLogs is getCommitLogs(); Perforce's null result (where PHP's
 // string return type would throw a TypeError) is "".
 func (d *PerforceDownloader) commitLogs(fromReference, toReference, _ string) (string, error) {
+	if err := assertValidReferences(fromReference, toReference); err != nil {
+		return "", err
+	}
+
 	logs, _, err := d.perforce.GetCommitLogs(fromReference, toReference)
 
 	return logs, err

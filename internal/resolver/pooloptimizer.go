@@ -702,6 +702,41 @@ func (o *PoolOptimizer) recordRemovedVersionsForPackage(p pkg.PackageInterface, 
 	}
 }
 
+// requiredPackageNames ports getRequiredPackageNames: the names required
+// by root, directly or through the requirements of the locked packages it
+// requires. Packages being updated are not followed, as the update may
+// pick a version which does not have the same requirements.
+func requiredPackageNames(request *Request, lockedPackages []pkg.PackageInterface) map[string]bool {
+	lockedPackagesPerName := map[string][]pkg.PackageInterface{}
+	for _, p := range lockedPackages {
+		for _, name := range p.Names(false) {
+			lockedPackagesPerName[name] = append(lockedPackagesPerName[name], p)
+		}
+	}
+
+	requiredNames := map[string]bool{}
+	var names []string
+	for name := range request.Requires().All() {
+		names = append(names, name)
+	}
+	for len(names) > 0 {
+		name := names[len(names)-1]
+		names = names[:len(names)-1]
+		if requiredNames[name] {
+			continue
+		}
+
+		requiredNames[name] = true
+		for _, p := range lockedPackagesPerName[name] {
+			for link := range p.Requires().Values() {
+				names = append(names, link.Target())
+			}
+		}
+	}
+
+	return requiredNames
+}
+
 func (o *PoolOptimizer) optimizeImpossiblePackagesAway(request *Request, pool *Pool) error {
 	lockedPackages := request.LockedPackages()
 	if len(lockedPackages) == 0 {
@@ -743,12 +778,14 @@ func (o *PoolOptimizer) optimizeImpossiblePackagesAway(request *Request, pool *P
 		entry.packages[id] = p
 	}
 
+	requiredPackageNames := requiredPackageNames(request, lockedPackages)
+
 	for _, p := range lockedPackages {
-		// If this locked package is no longer required by root or anything in the pool, it may get uninstalled so do not apply its requirements
-		// In a case where a requirement WERE to appear in the pool by a package that would not be used, it would've been unlocked and so not filtered still
+		// Only a locked package required by root, directly or through other such locked packages, is sure to remain installed,
+		// others may get uninstalled by the update so do not apply their requirements
 		isUnusedPackage := true
 		for _, packageName := range p.Names(false) {
-			if _, ok := o.requireConstraintsPerPackage[packageName]; ok {
+			if requiredPackageNames[packageName] {
 				isUnusedPackage = false
 
 				break

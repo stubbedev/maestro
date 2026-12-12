@@ -300,6 +300,7 @@ func (r *RemoteFilesystem) get(originURL, fileURL string, additionalOptions *php
 		maxFileSize = php.ToInt(v)
 		options.Delete("max_file_size")
 	}
+	options.Delete("idempotent")
 
 	ctx, err := GetContext(fileURL, options, r.rt)
 	if err != nil {
@@ -736,7 +737,7 @@ func (r *RemoteFilesystem) handleRedirect(responseHeaders []string, additionalOp
 		options := StripCredentialHeadersOnRedirect(additionalOptions, r.fileURL, targetURL).Clone()
 		options.Set("redirects", r.redirects)
 
-		return r.get(util.URLHost(targetURL), targetURL, options, r.fileName, r.hasFileName, r.progress)
+		return r.get(util.GetOrigin(targetURL, php.ToStrings(r.config.Get("gitlab-domains"))), targetURL, options, r.fileName, r.hasFileName, r.progress)
 	}
 
 	if !r.retry {

@@ -28,8 +28,11 @@ import (
 // curlAttributes are a job's retry state (initDownload's $attributes).
 type curlAttributes struct {
 	retryAuthFailure bool
-	redirects        int
-	retries          int
+	// idempotent is set by callers whose non-GET requests are safe to
+	// send again, so they get retried like GETs.
+	idempotent bool
+	redirects  int
+	retries    int
 	// authRetries counts the authentication retries only: network ones
 	// do not count, so another request's credentials are still picked up
 	// by a request which was only retried for a network error (see
@@ -42,6 +45,9 @@ type curlAttributes struct {
 	// announcing them: a prefetched transfer, which the request taking it
 	// announces as it is made.
 	silentAuth bool
+	// authFailure is the response which refused the credentials, when the
+	// request is retried without credentials; nil otherwise.
+	authFailure *Response
 }
 
 type curlJob struct {
@@ -49,6 +55,8 @@ type curlJob struct {
 	url        string
 	origin     string
 	attributes curlAttributes
+	// authenticated tells whether credentials were added to the request.
+	authenticated bool
 	// options are the request options as given (restarts start over from
 	// them).
 	options  *php.Array
@@ -131,6 +139,12 @@ type CurlDownloader struct {
 	// distrustedHosts are the hosts which presented a distrusted TLS
 	// chain, keyed by host:port (TlsChainHostKey).
 	distrustedHosts map[string]string
+	// refusedTokens are the responses in which GitHub refused the token,
+	// keyed by origin and repository owner (gitHubRepositoryKey).
+	refusedTokens map[string]*Response
+	// publicRepositories are the repositories which answered a request
+	// without the token, keyed by origin, owner and name.
+	publicRepositories map[string]bool
 
 	queueMu sync.Mutex
 	queue   []curlEvent
@@ -151,18 +165,20 @@ func newCurlDownloader(ioi io.IO, config Config, rt Runtime, mu *sync.Mutex) *Cu
 	authHelper.rt = rt
 
 	return &CurlDownloader{
-		io:            ioi,
-		config:        config,
-		authHelper:    authHelper,
-		rt:            rt,
-		pool:          processTransports,
-		mu:            mu,
-		jobs:          map[int]*curlJob{},
-		ready:         make(chan struct{}, 1),
-		selectTimeout: 5 * time.Second,
-		maxRedirects:  20,
-		maxRetries:    3,
-		stallTimeout:  stallTimeoutFromEnv(),
+		io:                 ioi,
+		config:             config,
+		authHelper:         authHelper,
+		rt:                 rt,
+		pool:               processTransports,
+		mu:                 mu,
+		jobs:               map[int]*curlJob{},
+		refusedTokens:      map[string]*Response{},
+		publicRepositories: map[string]bool{},
+		ready:              make(chan struct{}, 1),
+		selectTimeout:      5 * time.Second,
+		maxRedirects:       20,
+		maxRetries:         3,
+		stallTimeout:       stallTimeoutFromEnv(),
 	}
 }
 
@@ -200,10 +216,16 @@ func (c *CurlDownloader) download(resolve func(*Response), reject func(error), o
 
 	if options == nil {
 		options = php.NewArray()
-	} else if v, ok := options.Get("retry-auth-failure"); ok {
+	}
+	if v, ok := options.Get("retry-auth-failure"); ok {
 		attributes.retryAuthFailure = php.ToBool(v)
 		options = options.Clone()
 		options.Delete("retry-auth-failure")
+	}
+	if v, ok := options.Get("idempotent"); ok {
+		attributes.idempotent = php.ToBool(v)
+		options = options.Clone()
+		options.Delete("idempotent")
 	}
 
 	c.nextID++
@@ -271,14 +293,16 @@ func (c *CurlDownloader) initDownload(job *curlJob, origin, url string, options 
 		bodyFile = f
 	}
 
-	req, proxy, options, err := c.buildTransfer(origin, url, options, attributes, bodyFile)
+	attributes = c.withRefusedToken(origin, url, attributes)
+
+	req, proxy, options, authenticated, err := c.buildTransfer(origin, url, options, attributes, bodyFile)
 	if err != nil {
 		closeFile(bodyFile)
 
 		return err
 	}
 
-	job.url, job.origin, job.attributes, job.options, job.bodyFile = url, origin, attributes, originalOptions, bodyFile
+	job.url, job.origin, job.attributes, job.authenticated, job.options, job.bodyFile = url, origin, attributes, authenticated, originalOptions, bodyFile
 
 	ctx, cancel := context.WithCancel(context.Background())
 	job.cancel = cancel
@@ -291,7 +315,7 @@ func (c *CurlDownloader) initDownload(job *curlJob, origin, url string, options 
 		ifModified = " if modified"
 	}
 
-	if attributes.redirects == 0 && attributes.retries == 0 {
+	if attributes.redirects == 0 && attributes.retries == 0 && attributes.authRetries == 0 {
 		c.io.WriteError("Downloading "+util.SanitizeURL(url)+usingProxy+ifModified, true, io.Debug)
 	}
 
@@ -321,10 +345,26 @@ func checkAccessCallables(options *php.Array) error {
 	return nil
 }
 
+// withRefusedToken returns attributes carrying the response in which
+// GitHub refused the token for another repository of url's owner, so the
+// request saves a round trip by going without it first.
+func (c *CurlDownloader) withRefusedToken(origin, url string, attributes curlAttributes) curlAttributes {
+	if attributes.authRetries != 0 || !attributes.retryAuthFailure || attributes.authFailure != nil {
+		return attributes
+	}
+	if ownerKey, ok := gitHubRepositoryKey(origin, url, true); ok {
+		attributes.authFailure = c.refusedTokens[ownerKey]
+	}
+
+	return attributes
+}
+
 // buildTransfer is initDownload's preparation of the request from the
 // options (Connection header, proxy, authentication, stream context): the
-// transfer, the proxy and the final options.
-func (c *CurlDownloader) buildTransfer(origin, url string, options *php.Array, attributes curlAttributes, bodyFile *os.File) (*transferRequest, *RequestProxy, *php.Array, error) {
+// transfer, the proxy, the final options and whether credentials were
+// added. A request retried after its credentials were refused goes
+// without them.
+func (c *CurlDownloader) buildTransfer(origin, url string, options *php.Array, attributes curlAttributes, bodyFile *os.File) (*transferRequest, *RequestProxy, *php.Array, bool, error) {
 	options = options.Clone()
 	httpOptions := HTTPOptions(options)
 
@@ -343,18 +383,23 @@ func (c *CurlDownloader) buildTransfer(origin, url string, options *php.Array, a
 
 	proxy, err := GetProxyManager().ProxyForRequest(url)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, false, err
 	}
 
-	options = c.authHelper.addAuthenticationOptions(options, origin, url, !attributes.silentAuth)
+	authenticated := false
+	if attributes.authFailure == nil {
+		withoutAuth := options.Clone()
+		options = c.authHelper.addAuthenticationOptions(options, origin, url, !attributes.silentAuth)
+		authenticated = !php.StrictEquals(options, withoutAuth)
+	}
 
 	if options, err = initOptions(url, options, true, c.rt); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, false, err
 	}
 
 	ssl, _ := options.At("ssl").(*php.Array)
 
-	return c.buildRequest(url, options, ssl, proxy, attributes, bodyFile), proxy, options, nil
+	return c.buildRequest(url, options, ssl, proxy, attributes, bodyFile), proxy, options, authenticated, nil
 }
 
 // prefetch starts, without output, the transfer initDownload would make
@@ -391,10 +436,12 @@ func (c *CurlDownloader) prefetch(origin, url string, options *php.Array, urgent
 	case "6":
 		attributes.ipResolve = 6
 	}
-	if options.Has("retry-auth-failure") {
+	if options.Has("retry-auth-failure") || options.Has("idempotent") {
 		options = options.Clone()
 		options.Delete("retry-auth-failure")
+		options.Delete("idempotent")
 	}
+	attributes = c.withRefusedToken(origin, url, attributes)
 
 	var spoolFile *os.File
 	if spool {
@@ -403,7 +450,7 @@ func (c *CurlDownloader) prefetch(origin, url string, options *php.Array, urgent
 		}
 	}
 
-	req, _, _, err := c.buildTransfer(origin, url, options, attributes, spoolFile)
+	req, _, _, _, err := c.buildTransfer(origin, url, options, attributes, spoolFile)
 	if err != nil {
 		closeFile(spoolFile)
 
@@ -691,9 +738,7 @@ func (c *CurlDownloader) complete(job *curlJob, result *transferResult) {
 	err := func() error {
 		if result.fail.Errno != 0 {
 			errno := result.fail.Errno
-			isGet := isGetRequest(job.options)
-
-			if isGet && (slices.Contains(retryCurlErrors, errno) ||
+			if isRetryableMethod(job) && (slices.Contains(retryCurlErrors, errno) ||
 				((errno == curleRecvError || errno == curleSSLConnectError) && result.fail.Reset)) &&
 				job.attributes.retries < c.maxRetries {
 				attributes := job.attributes
@@ -781,6 +826,24 @@ func (c *CurlDownloader) complete(job *curlJob, result *transferResult) {
 			}
 		}
 
+		if c.isRetryWithoutAuthNeeded(job, response) {
+			c.io.WriteError("Retrying "+util.SanitizeURL(job.url)+" without authentication as GitHub refused the token", true, io.Debug)
+			if ownerKey, ok := gitHubRepositoryKey(job.origin, job.url, true); ok {
+				c.refusedTokens[ownerKey] = response
+			}
+			attributes := job.attributes
+			attributes.authRetries = 1
+			attributes.authFailure = response
+
+			return c.restartJob(job, job.url, attributes)
+		}
+
+		if job.attributes.authFailure != nil && status < 400 {
+			if repoKey, ok := gitHubRepositoryKey(job.origin, job.url, false); ok {
+				c.publicRepositories[repoKey] = true
+			}
+		}
+
 		retry, err := c.isAuthenticatedRetryNeeded(job, response)
 		if err != nil {
 			return err
@@ -791,6 +854,7 @@ func (c *CurlDownloader) complete(job *curlJob, result *transferResult) {
 			attributes.storeAuth = retry.StoreAuth
 			attributes.retries++
 			attributes.authRetries++
+			attributes.authFailure = nil
 
 			return c.restartJob(job, job.url, attributes)
 		}
@@ -863,11 +927,60 @@ func (c *CurlDownloader) complete(job *curlJob, result *transferResult) {
 	}
 }
 
-// isGetRequest is !isset($options['http']['method']) || method === 'GET'.
-func isGetRequest(options *php.Array) bool {
-	method, ok := path(options, "http", "method")
+// isRetryableMethod is isRetryableMethod(): a GET, or a request its
+// caller declared idempotent.
+func isRetryableMethod(job *curlJob) bool {
+	method, ok := path(job.options, "http", "method")
 
-	return !ok || method == "GET"
+	return !ok || method == "GET" || job.attributes.idempotent
+}
+
+// Infallible (anchored, bounded): call sites ignore the error.
+var (
+	gitHubSSORequiredRegex = php.MustCompile(`{^required\b}i`)
+	gitHubRepositoryRegex  = php.MustCompile(`{^https?://[^/]+/(?:api/v3/)?repos/([^/]+)/([^/?]+)}`)
+)
+
+// isRetryWithoutAuthNeeded is isRetryWithoutAuthNeeded(): GitHub can
+// refuse a token for a public repository, for example when its
+// organization forbids classic tokens (composer/composer#12915). A rate
+// limit, a missing SSO authorization or a secondary rate limit is not the
+// token's fault, and AuthHelper.PromptAuthIfNeeded reports those.
+func (c *CurlDownloader) isRetryWithoutAuthNeeded(job *curlJob, response *Response) bool {
+	if response.StatusCode() != 403 ||
+		!job.attributes.retryAuthFailure ||
+		job.attributes.authRetries != 0 ||
+		job.attributes.authFailure != nil ||
+		!configHas(c.config, "github-domains", job.origin) ||
+		!job.authenticated {
+		return false
+	}
+
+	if remaining, ok := response.Header("x-ratelimit-remaining"); ok && remaining == "0" {
+		return false
+	}
+	if _, ok := response.Header("retry-after"); ok {
+		return false
+	}
+	sso, _ := response.Header("x-github-sso")
+	required, _ := gitHubSSORequiredRegex.IsMatch(sso)
+
+	return !required
+}
+
+// gitHubRepositoryKey is getRepositoryKey(): what identifies the
+// repository a GitHub API URL is about, or with ownerOnly its owner.
+func gitHubRepositoryKey(origin, url string, ownerOnly bool) (string, bool) {
+	match, _ := gitHubRepositoryRegex.MatchStrictGroups(url)
+	if match == nil {
+		return "", false
+	}
+	key := origin + "/" + match.Get(1)
+	if !ownerOnly {
+		key += "/" + match.Get(2)
+	}
+
+	return php.Strtolower(key), true
 }
 
 var (
@@ -938,6 +1051,16 @@ func redirectTarget(url string, response *Response) (string, error) {
 
 // isAuthenticatedRetryNeeded is isAuthenticatedRetryNeeded().
 func (c *CurlDownloader) isAuthenticatedRetryNeeded(job *curlJob, response *Response) (AuthResult, error) {
+	// the request failed without credentials too, so report why GitHub
+	// refused the token, unless the repository is known to be public as
+	// its 404s are then about the file or ref
+	if failure := job.attributes.authFailure; failure != nil && slices.Contains([]int{401, 403, 404}, response.StatusCode()) {
+		repoKey, _ := gitHubRepositoryKey(job.origin, job.url, false)
+		if response.StatusCode() != 404 || !c.publicRepositories[repoKey] {
+			response = failure
+		}
+	}
+
 	status := response.StatusCode()
 
 	if (status == 401 || status == 403) && job.attributes.retryAuthFailure {
@@ -1000,6 +1123,11 @@ func (c *CurlDownloader) restartJob(job *curlJob, url string, attributes curlAtt
 	closeFile(job.bodyFile)
 
 	origin := util.GetOrigin(url, php.ToStrings(c.config.Get("gitlab-domains")))
+	if origin != job.origin {
+		// another origin did not refuse anything, and gets its own
+		// credentials
+		attributes.authFailure = nil
+	}
 
 	return c.initDownload(job, origin, url, job.options, attributes)
 }
@@ -1016,7 +1144,7 @@ var retryAfterSecondsRegex = php.MustCompile(`{^\d{1,9}$}`)
 // retried, and how long to wait beforehand: delay is nil when the default
 // backoff applies.
 func (c *CurlDownloader) isStatusCodeRetryNeeded(job *curlJob, response *Response) (bool, *time.Duration) {
-	if !isGetRequest(job.options) || job.attributes.retries >= c.maxRetries {
+	if !isRetryableMethod(job) || job.attributes.retries >= c.maxRetries {
 		return false, nil
 	}
 

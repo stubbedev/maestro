@@ -56,6 +56,65 @@ func TestAuditCommand_ErrorAuditWithNoInstalledPackages(t *testing.T) {
 	gbContains(t, gbTrim(appTester), `No installed packages found. Please run "composer install" before running "audit"`)
 }
 
+func TestAuditCommand_ErrorAuditLockedWithNoLockedPackages(t *testing.T) {
+	commandtest.InitTempComposer(t, `{"require": {"dummy/pkg": "1.0.0"}}`, nil, nil, true)
+	commandtest.CreateComposerLock(t, nil, nil)
+
+	appTester := gbRun(t, gbParams("command", "audit", "--locked", true))
+	if appTester.StatusCode() != advisory.StatusFailed {
+		t.Errorf("status %d", appTester.StatusCode())
+	}
+	gbContains(t, gbTrim(appTester), `run "composer update"`)
+}
+
+func TestAuditCommand_SuccessfulResponseCodeWhenOnlyPlatformPackagesAreRequired(t *testing.T) {
+	commandtest.InitTempComposer(t, `{"require": {"php": "*"}, "require-dev": {"ext-json": "*"}}`, nil, nil, true)
+	commandtest.CreateComposerLock(t, nil, nil)
+
+	appTester := gbRun(t, gbParams("command", "audit", "--locked", true))
+	if appTester.StatusCode() != advisory.StatusOK {
+		t.Errorf("status %d", appTester.StatusCode())
+	}
+	gbAssertSame(t, "No packages - skipping audit.", gbTrim(appTester))
+}
+
+func TestAuditCommand_SuccessfulResponseCodeWhenOnlyPlatformPackagesAreInstalled(t *testing.T) {
+	commandtest.InitTempComposer(t, `{"require": {"php": "*", "ext-json": "*"}}`, nil, nil, true)
+	commandtest.CreateInstalledJSON(t, nil, nil, true)
+
+	appTester := gbRun(t, gbParams("command", "audit"))
+	if appTester.StatusCode() != advisory.StatusOK {
+		t.Errorf("status %d", appTester.StatusCode())
+	}
+	gbAssertSame(t, "No packages - skipping audit.", gbTrim(appTester))
+}
+
+func TestAuditCommand_NoDevIgnoresMissingDevRequires(t *testing.T) {
+	commandtest.InitTempComposer(t, `{"require": {"php": "*"}, "require-dev": {"dummy/pkg": "1.0.0"}}`, nil, nil, true)
+	commandtest.CreateInstalledJSON(t, nil, nil, true)
+
+	if appTester := gbRun(t, gbParams("command", "audit", "--no-dev", true)); appTester.StatusCode() != advisory.StatusOK {
+		t.Errorf("--no-dev: status %d", appTester.StatusCode())
+	}
+	if appTester := gbRun(t, gbParams("command", "audit")); appTester.StatusCode() != advisory.StatusFailed {
+		t.Errorf("status %d", appTester.StatusCode())
+	}
+}
+
+func TestAuditCommand_SuccessfulResponseCodeWhenRequiresAreProvidedByRootPackage(t *testing.T) {
+	commandtest.InitTempComposer(t, `{
+		"require": {"acme/foo": "*", "acme/bar": "*"},
+		"provide": {"acme/foo": "1.0.0"},
+		"replace": {"acme/bar": "self.version"}
+	}`, nil, nil, true)
+
+	appTester := gbRun(t, gbParams("command", "audit"))
+	if appTester.StatusCode() != advisory.StatusOK {
+		t.Errorf("status %d", appTester.StatusCode())
+	}
+	gbAssertSame(t, "No packages - skipping audit.", gbTrim(appTester))
+}
+
 // The empty-project shortcut runs before the options are validated, as in
 // Composer: an invalid --format still skips the audit.
 func TestAuditCommand_NoPackagesSkipsBeforeValidatingOptions(t *testing.T) {

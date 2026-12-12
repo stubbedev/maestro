@@ -2,7 +2,7 @@
 
 /*
  * maestro's plugin shim: Composer\Command\BaseCommand, reimplemented with
- * Composer 2.11.0's behaviour (docs/PLUGINS.md §4.11) for commands run in
+ * the pinned Composer's behaviour (docs/PLUGINS.md §4.11) for commands run in
  * PHP: the Composer instance it holds (setComposer() or its Application's),
  * its IO, and initialize() with the PRE_COMMAND_RUN event and the COMPOSER_*
  * option variables. maestro's Application runs plugin commands here

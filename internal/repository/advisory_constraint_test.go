@@ -12,7 +12,7 @@ import (
 )
 
 // PartialSecurityAdvisory::create and FilterListEntry::create with an
-// affectedVersions/constraint that is not a string, as Composer 2.10.3
+// affectedVersions/constraint that is not a string, as the pinned Composer
 // runs them on PHP 8.4.25 (fresh constraint cache, ErrorHandler registered
 // with a verbose BufferIO): Composer's VersionParser::parseConstraints is
 // untyped, so scalars are cast; an array fails its cache's isset(); null
@@ -72,7 +72,7 @@ func TestAdvisoryConstraintNotString(t *testing.T) {
 
 // new SecurityAdvisory(...) evaluates its arguments, new
 // \DateTimeImmutable($data['reportedAt']) among them, before checking its
-// parameters (Composer 2.10.3, PHP 8.4.25). PHP's call site of a
+// parameters (the pinned Composer, PHP 8.4.25). PHP's call site of a
 // TypeError (", called in X on line N") is free.
 func TestSecurityAdvisoryArgumentOrder(t *testing.T) {
 	for _, c := range []struct {

@@ -72,7 +72,7 @@ Read more at https://getcomposer.org/doc/03-cli.md#init`)
 func (*InitCommand) PHPClass() string { return `Composer\Command\InitCommand` }
 
 // packageNameRegexp is the package name check of execute() and interact().
-var packageNameRegexp = php.MustCompile(`{^[a-z0-9]([_.-]?[a-z0-9]+)*\/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$}D`)
+var packageNameRegexp = php.MustCompile(`{^[a-z0-9]([_.-]?[a-z0-9]++)*+\/[a-z0-9](([_.]|-{1,2})?[a-z0-9]++)*+$}D`)
 
 func invalidPackageNameError(name string) error {
 	return NewError(ClassInvalidArgument, "The package name "+name+" is invalid, it should be lowercase and have a vendor name, a forward slash, and a package name, matching: [a-z0-9_.-]+/[a-z0-9_.-]+")

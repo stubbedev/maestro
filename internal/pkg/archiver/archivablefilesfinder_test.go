@@ -188,6 +188,17 @@ func TestArchivableFilesFinder_GitExcludes(t *testing.T) {
 
 	sources := archivableFilesFinderSetUp(t)
 
+	for _, relativePath := range []string{"quotedA.foo", "L/keep.foo", "L/drop.foo", "M/sub/keep.foo", "M/other.foo", "N/test.foo", "macroA.foo", "macroB.foo", "macroC.foo", "macroD.foo"} {
+		path := sources + "/" + relativePath
+		if err := util.EnsureDirectoryExists(php.Dirname(path)); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(path, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	if err := os.WriteFile(sources+"/.gitattributes", []byte(strings.Join([]string{
 		"",
 		"# gitattributes rules with comments and blank lines",
@@ -215,6 +226,20 @@ func TestArchivableFilesFinder_GitExcludes(t *testing.T) {
 		"parameters.yml export-ignore",
 		`\!important!.txt export-ignore`,
 		`\#* export-ignore`,
+		`"quotedA.foo"export-ignore`,
+		"/L export-ignore",
+		"/L/keep.foo -export-ignore",
+		"M export-ignore",
+		"M/sub -export-ignore",
+		"M/sub/keep.foo !export-ignore",
+		"macroA.foo dist-ignore",
+		"[attr]dist-ignore export-ignore",
+		"[attr]nested dist-ignore text",
+		"[attr]keep -export-ignore",
+		"macroB.foo nested",
+		"macroC.foo export-ignore keep",
+		"macroD.foo export-ignore -dist-ignore",
+		"/N dist-ignore",
 	}, "\n")), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -282,6 +307,63 @@ func TestArchivableFilesFinder_SkipExcludes(t *testing.T) {
 		"/toplevelA.foo",
 		"/toplevelB.foo",
 	}, archivableFiles(t, sources, []string{"prefixB.foo"}, true))
+}
+
+func TestArchivableFilesFinder_SymlinksLeadingOutOfTheSourcesAreSkipped(t *testing.T) {
+	if util.IsWindows() {
+		t.Skip("Symlinks need elevated permissions on Windows")
+	}
+
+	sources := archivableFilesFinderSetUp(t)
+
+	sibling := sources + "-sibling"
+	if err := os.Mkdir(sibling, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(sibling) })
+
+	if err := os.WriteFile(sibling+"/secret", nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Mkdir(sources+"/.git", 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(sources+"/.git/config", nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	for link, target := range map[string]string{
+		"A/link-to-sibling":    sibling + "/secret",
+		"A/link-to-git-config": sources + "/.git/config",
+		"A/link-inside":        sources + "/B/sub/prefixA.foo",
+	} {
+		if err := os.Symlink(target, sources+"/"+link); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	finder, err := NewArchivableFilesFinder(sources, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var names []string
+	for _, f := range finder.Files() {
+		names = append(names, f.RelativePathname)
+	}
+
+	if !slices.Contains(names, "A/link-inside") {
+		t.Errorf("A/link-inside missing from %q", names)
+	}
+
+	for _, name := range []string{"A/link-to-sibling", "A/link-to-git-config"} {
+		if slices.Contains(names, name) {
+			t.Errorf("%s in %q", name, names)
+		}
+	}
 }
 
 // archivedFiles is the test case's getArchivedFiles: it runs command in

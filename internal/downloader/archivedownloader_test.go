@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stubbedev/maestro/internal/archive"
 	"github.com/stubbedev/maestro/internal/archive/archivetest"
 	"github.com/stubbedev/maestro/internal/cache"
 	"github.com/stubbedev/maestro/internal/config"
@@ -25,6 +26,7 @@ import (
 	"github.com/stubbedev/maestro/internal/store"
 	"github.com/stubbedev/maestro/internal/util"
 	"github.com/stubbedev/maestro/internal/util/http"
+	"github.com/stubbedev/maestro/internal/util/http/httpmock"
 )
 
 // Ports tests/Composer/Test/Downloader/ArchiveDownloaderTest.php,
@@ -185,7 +187,7 @@ type projectOptions struct {
 	store *store.Store
 	// cacheDir is the files cache (default <root>/cache/files).
 	cacheDir  string
-	verbosity int
+	verbosity console.Verbosity
 	noCache   bool
 	readOnly  bool
 }
@@ -201,7 +203,7 @@ func newProject(t *testing.T, root string, opts projectOptions) *project {
 		t.Fatal(err)
 	}
 
-	h, err := http.NewHttpDownloader(out, httpConfig{configAdapter{c}}, nil, true, http.NewStaticRuntime("8.4.0", "2.10.3"))
+	h, err := http.NewHttpDownloader(out, httpConfig{configAdapter{c}}, nil, true, httpmock.Runtime())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -367,6 +369,62 @@ func TestArchiveDownloader_InstallUnwrapsSingleDirNextToMetadataAndKeepsNestedFi
 	}
 }
 
+func TestArchiveDownloader_InstallRefusesSymlinkedDirectories(t *testing.T) {
+	for name, merge := range map[string]bool{"single top-level symlink": false, "nested symlink merged into existing dir": true} {
+		t.Run(name, func(t *testing.T) {
+			testDir := t.TempDir()
+			path := testDir + "/target"
+			outsideDir := testDir + "/outside"
+			if err := os.MkdirAll(outsideDir+"/sub", 0o777); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, outsideDir+"/sub/file", []byte("foo"), 0o644)
+			extracted := testDir + "/extracted"
+			if merge {
+				for _, dir := range []string{path + "/sub", extracted + "/pkg"} {
+					if err := os.MkdirAll(dir, 0o777); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := os.Symlink(outsideDir+"/sub", extracted+"/pkg/sub"); err != nil {
+					t.Skip("symlinks are not supported:", err)
+				}
+			} else {
+				if err := os.MkdirAll(extracted, 0o777); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(outsideDir, extracted+"/pkg"); err != nil {
+					t.Skip("symlinks are not supported:", err)
+				}
+			}
+
+			d := newArchiveForURLs(t)
+			err := d.moveIntoPlace(distPackage("https://example.org/foo.zip", "zip"), extracted, path, true)
+			if _, ok := errors.AsType[*util.RuntimeError](err); !ok {
+				t.Fatalf("expected a RuntimeException, got %v", err)
+			}
+			if php.IsLink(path) {
+				t.Error("the package dir is a symlink")
+			}
+			if !php.FileExists(outsideDir + "/sub/file") {
+				t.Error("the file outside of the package was moved")
+			}
+		})
+	}
+}
+
+// The store's extraction refuses a single top-level symlink as install()
+// does once extracted.
+func TestArchiveDownloader_TopLevelSymlinkExtractionError(t *testing.T) {
+	d := newArchiveForURLs(t)
+	p := distPackage("https://example.org/foo.zip", "zip")
+
+	_, err := d.extractionError(p, "foo.zip", t.TempDir(), &archive.Error{Err: archive.ErrTopLevelSymlink, Format: archive.Zip, Entry: "pkg", Reason: "the archive's only top-level entry is a symlink"})
+	if _, ok := errors.AsType[*util.RuntimeError](err); !ok || err.Error() != "Installing "+p.String()+" failed as its archive contains a single top-level symlink instead of a directory, invalid package." {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestArchiveDownloader_StoreSecondInstallMakesNoRequest(t *testing.T) {
 	srv := newDistServer(t, map[string][]byte{"/a.zip": githubZip()})
 	shared := newStore(t)
@@ -431,7 +489,7 @@ func TestArchiveDownloader_StoreSecondInstallMakesNoRequest(t *testing.T) {
 // installTwice installs a/b from srv in a first project, runs between,
 // then installs it in a second project sharing the store and files cache,
 // and returns the second project's output.
-func installTwice(t *testing.T, srv *distServer, verbosity int, between func(shared *store.Store, files string)) []string {
+func installTwice(t *testing.T, srv *distServer, verbosity console.Verbosity, between func(shared *store.Store, files string)) []string {
 	t.Helper()
 
 	shared := newStore(t)
@@ -818,7 +876,9 @@ func TestZipDownloader_TruncatedDownloadIsRetried(t *testing.T) {
 		return true
 	}}
 
-	d, err := NewZipDownloader(Deps{IO: bufferIO(t, int(mio.Normal)), Config: getConfig(t, "vendor-dir", t.TempDir()+"/vendor"), HTTPDownloader: h, Cache: cache, Process: asyncProcess()})
+	out := bufferIO(t, console.VerbosityNormal)
+
+	d, err := NewZipDownloader(Deps{IO: out, Config: getConfig(t, "vendor-dir", t.TempDir()+"/vendor"), HTTPDownloader: h, Cache: cache, Process: asyncProcess()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -838,6 +898,11 @@ func TestZipDownloader_TruncatedDownloadIsRetried(t *testing.T) {
 	}
 	if copies != 1 {
 		t.Fatalf("%d cache writes, want 1", copies)
+	}
+
+	want := regexp.MustCompile(`^  - Downloading test/pkg \(1\.0\.0\)\n    <warning>The downloaded archive for test/pkg is truncated or corrupt, [^\n]*, retrying</warning>\n  - Downloading test/pkg \(1\.0\.0\)\n$`)
+	if got := php.NormalizeEOL(out.Output()); !want.MatchString(got) {
+		t.Fatalf("output %q, want %s", got, want)
 	}
 }
 

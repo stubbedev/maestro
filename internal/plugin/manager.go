@@ -535,16 +535,24 @@ func (m *Manager) autoloadPlan(p pkg.PackageInterface, rootPackage pkg.RootPacka
 				return nil, err
 			}
 		}
+		// the installer deciding where a dependency lives may not be registered yet (it can even be
+		// provided by the plugin being loaded here), so skip what it does not see as installed
+		if autoloadPackage != p {
+			installed, err := m.isPackageInstalled(autoloadPackage, global)
+			if err != nil {
+				return nil, err
+			}
+			if !installed {
+				m.addMissingAutoloadPackage(autoloadPackage, global)
+
+				continue
+			}
+		}
 		installPath, ok, err := m.installPath(autoloadPackage, global)
 		if err != nil {
 			return nil, err
 		}
 		if !ok {
-			continue
-		}
-		if autoloadPackage != p && !php.IsDir(installPath) {
-			m.addMissingAutoloadPackage(autoloadPackage, global)
-
 			continue
 		}
 
@@ -576,25 +584,31 @@ func (m *Manager) addMissingAutoloadPackage(p pkg.PackageInterface, global bool)
 }
 
 // autoloadMissingPackages is the end of registerPackage: it registers the
-// autoloads of the missingAutoloadPackages now present at their install
-// path (`plugin.autoload`), as the plugin may have registered the
-// installer which knows where they are.
+// autoloads of the missingAutoloadPackages now installed
+// (`plugin.autoload`), as the plugin may have registered the installer
+// which knows where they are.
 func (m *Manager) autoloadMissingPackages(rootPackage pkg.RootPackageInterface) error {
 	var autoloads []autoload.PackageMapEntry
 	stillMissing := make([]missingAutoloadPackage, 0, len(m.missingAutoloadPackages))
 	for i, missing := range m.missingAutoloadPackages {
-		installPath, ok, err := m.installPath(missing.p, missing.global)
+		installed, err := m.isPackageInstalled(missing.p, missing.global)
 		if err != nil {
 			m.missingAutoloadPackages = append(stillMissing, m.missingAutoloadPackages[i:]...)
 
 			return err
 		}
-		if !ok || !php.IsDir(installPath) {
+		if !installed {
 			stillMissing = append(stillMissing, missing)
 
 			continue
 		}
-		if m.shouldAutoloadPackage(missing.p, installPath) {
+		installPath, ok, err := m.installPath(missing.p, missing.global)
+		if err != nil {
+			m.missingAutoloadPackages = append(stillMissing, m.missingAutoloadPackages[i+1:]...)
+
+			return err
+		}
+		if ok && m.shouldAutoloadPackage(missing.p, installPath) {
 			autoloads = append(autoloads, autoload.PackageMapEntry{Package: missing.p, InstallPath: installPath, Installed: true})
 		}
 	}
@@ -693,6 +707,17 @@ func (m *Manager) shouldAutoloadPackage(p pkg.PackageInterface, path string) boo
 	m.autoloadedPackages[key] = true
 
 	return true
+}
+
+// isPackageInstalled ports isPackageInstalled: checked before
+// getInstallPath as some installers only know install paths once
+// isInstalled was called.
+func (m *Manager) isPackageInstalled(p pkg.PackageInterface, global bool) (bool, error) {
+	if global {
+		return m.globalComposer.InstallationManager().IsPackageInstalled(m.globalComposer.RepositoryManager().LocalRepository(), p)
+	}
+
+	return m.composer.InstallationManager().IsPackageInstalled(m.composer.RepositoryManager().LocalRepository(), p)
 }
 
 // installPath ports getInstallPath: ok is false for null.

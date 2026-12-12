@@ -3,7 +3,6 @@
 package installer
 
 import (
-	"io/fs"
 	"os"
 	"strings"
 
@@ -113,7 +112,7 @@ func (b *BinaryInstaller) InstallBinaries(p pkg.PackageInterface, installPath st
 
 		link := b.binDir + "/" + php.Basename(bin, "")
 		if php.FileExists(link) {
-			if !isLink(link) {
+			if !php.IsLink(link) {
 				if warnOnOverwrite {
 					b.io.WriteError("    Skipped installation of bin "+bin+" for package "+p.Name()+": name conflicts with an existing file", true, mio.Normal)
 				}
@@ -151,9 +150,37 @@ func (b *BinaryInstaller) InstallBinaries(p pkg.PackageInterface, installPath st
 		if err != nil {
 			return err
 		}
+		// a symlinked install dir (path repositories) points at files Composer does not own, so leave their mode alone
+		if php.IsLink(php.RtrimSet(installPath, `/\`)) {
+			if err := b.warnIfNotExecutable(p, bin, binPath); err != nil {
+				return err
+			}
+
+			continue
+		}
 
 		silentChmod(binPath)
 	}
+
+	return nil
+}
+
+// warnIfNotExecutable warns that the bin of a symlinked package is not
+// executable, unless it is a PHP file: php bins are included by their
+// proxy, so only other bins need to be executable.
+func (b *BinaryInstaller) warnIfNotExecutable(p pkg.PackageInterface, bin, binPath string) error {
+	if util.IsExecutable(binPath) {
+		return nil
+	}
+	contents, err := fileGetContents(binPath, 500)
+	if err != nil {
+		return err
+	}
+	isPHP, err := phpBinPattern.IsMatch(contents)
+	if err != nil || isPHP {
+		return err
+	}
+	b.io.WriteError("    <warning>Bin "+bin+" for package "+p.Name()+" is not executable, and Composer does not change the permissions of a symlinked package's files. Make it executable in its source directory.</warning>", true, mio.Normal)
 
 	return nil
 }
@@ -177,7 +204,7 @@ func (b *BinaryInstaller) RemoveBinaries(p pkg.PackageInterface) error {
 
 	for _, bin := range binaries {
 		link := b.binDir + "/" + php.Basename(bin, "")
-		if isLink(link) || php.FileExists(link) { // still checking for symlinks here for legacy support
+		if php.IsLink(link) || php.FileExists(link) { // still checking for symlinks here for legacy support
 			if err := util.Unlink(link); err != nil {
 				return err
 			}
@@ -453,13 +480,6 @@ func fileGetContents(path string, length int) (string, error) {
 	}
 
 	return string(buf[:n]), nil
-}
-
-// isLink is is_link().
-func isLink(path string) bool {
-	st, err := os.Lstat(path)
-
-	return err == nil && st.Mode()&fs.ModeSymlink != 0
 }
 
 // GenerateUnixyProxyCode is the protected generateUnixyProxyCode() (a

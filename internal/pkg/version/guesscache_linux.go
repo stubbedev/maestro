@@ -3,6 +3,7 @@
 package version
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -61,13 +62,8 @@ func repoState(k *fsstate.KeyHash, dir string, now time.Time, margin fsstate.Mar
 	k.String(strconv.FormatUint(uint64(owner), 10))
 	k.String(strconv.Itoa(os.Geteuid()))
 
-	env := os.Environ()
-	slices.Sort(env)
-	for _, kv := range env {
-		name, _, _ := strings.Cut(kv, "=")
-		if (strings.HasPrefix(name, "GIT_") && !vcs.CleanEnvSets(name)) || slices.Contains(gitConfigEnv[:], name) {
-			k.String(kv)
-		}
+	for _, kv := range gitEnv() {
+		k.String(kv)
 	}
 
 	trusted = true
@@ -99,6 +95,27 @@ func repoState(k *fsstate.KeyHash, dir string, now time.Time, margin fsstate.Mar
 	}
 
 	return trusted, true
+}
+
+// gitEnv are the variables git reads, sorted, as the environment holds
+// them once vcs.CleanEnv prepared it: the same before and after it ran.
+func gitEnv() []string {
+	vars := map[string]string{}
+	for _, kv := range os.Environ() {
+		name, value, _ := strings.Cut(kv, "=")
+		vars[name] = value
+	}
+	maps.Copy(vars, vcs.CleanEnvValues())
+
+	env := make([]string, 0, len(vars))
+	for name, value := range vars {
+		if (strings.HasPrefix(name, "GIT_") && !vcs.CleanEnvSets(name)) || slices.Contains(gitConfigEnv[:], name) {
+			env = append(env, name+"="+value)
+		}
+	}
+	slices.Sort(env)
+
+	return env
 }
 
 // findGitDir returns the .git directory git finds for dir, and dir's

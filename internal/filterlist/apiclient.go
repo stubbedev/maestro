@@ -41,7 +41,8 @@ func (c *FilterListApiClient) PostPurls(url string, packageConstraintMap *reposi
 // request with the given Content-type header and body, as
 // FilterListApiClient and ComposerRepository build them:
 // method POST, the header appended to http.header (made a list), a 10
-// second timeout, and the content.
+// second timeout, the content, and idempotent, so the downloader retries
+// it like a GET.
 func PostOptions(options *php.Array, contentTypeHeader, content string) *php.Array {
 	if options == nil {
 		options = php.NewArray()
@@ -54,6 +55,7 @@ func PostOptions(options *php.Array, contentTypeHeader, content string) *php.Arr
 	http.AppendHeader(httpOptions, contentTypeHeader)
 	httpOptions.Set("timeout", int64(10))
 	httpOptions.Set("content", content)
+	options.Set("idempotent", true)
 
 	return options
 }

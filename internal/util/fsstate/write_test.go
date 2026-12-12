@@ -2,7 +2,6 @@ package fsstate
 
 import (
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -63,8 +62,8 @@ func TestWriteAtomicFunc_FailureLeavesTheFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	boom := errors.New("boom")
-	err := WriteAtomicFunc(path, func(w io.Writer) error {
-		_, _ = w.Write([]byte("partial"))
+	err := WriteAtomicFunc(path, func(f *os.File) error {
+		_, _ = f.Write([]byte("partial"))
 
 		return boom
 	})
@@ -84,8 +83,8 @@ func TestWriteAtomicFunc_TempName(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	var name string
-	err := WriteAtomicFunc(filepath.Join(dir, "entry"), func(w io.Writer) error {
-		name = filepath.Base(w.(*os.File).Name())
+	err := WriteAtomicFunc(filepath.Join(dir, "entry"), func(f *os.File) error {
+		name = filepath.Base(f.Name())
 
 		return nil
 	})

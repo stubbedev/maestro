@@ -14,9 +14,9 @@ Exception trace:
  Composer\Json\JsonFile::validateSyntax() at @COMPOSER@/src/Composer/Json/JsonFile.php:214
  Composer\Json\JsonFile->validateSchema() at @COMPOSER@/src/Composer/Factory.php:315
  Composer\Factory->createComposer() at @COMPOSER@/src/Composer/Factory.php:638
- Composer\Factory::create() at @COMPOSER@/src/Composer/Console/Application.php:680
- Composer\Console\Application->getComposer() at @COMPOSER@/src/Composer/Console/Application.php:842
- Composer\Console\Application->getPluginCommands() at @COMPOSER@/src/Composer/Console/Application.php:333
+ Composer\Factory::create() at @COMPOSER@/src/Composer/Console/Application.php:684
+ Composer\Console\Application->getComposer() at @COMPOSER@/src/Composer/Console/Application.php:846
+ Composer\Console\Application->getPluginCommands() at @COMPOSER@/src/Composer/Console/Application.php:336
  Composer\Console\Application->doRunComposer() at @COMPOSER@/src/Composer/Console/Application.php:169
  Composer\Console\Application->doRun() at @COMPOSER@/vendor/symfony/console/Application.php:171
  Symfony\Component\Console\Application->run() at @COMPOSER@/src/Composer/Console/Application.php:142

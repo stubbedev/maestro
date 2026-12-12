@@ -83,7 +83,7 @@ type File struct {
 var decodedFiles = cache.NewDecoded(decodedFormat, 4096, decodedFilesSlots)
 
 // decodedFormat is the version of decodedFiles' slots.
-var decodedFormat = fsstate.Format{Name: "json", Version: 8}
+var decodedFormat = fsstate.Format{Name: "json", Version: 10}
 
 // decodedFilesSlots is how many files' slots decodedFiles keeps: a slot
 // per project of the machine's most recent ones.
@@ -100,14 +100,10 @@ func UseDecodedFiles(dir string) { decodedFiles.Use(dir) }
 // instead of decoding the JSON again.
 func (f *File) KeepDecoded() { f.keepDecoded = f.httpDownloader == nil }
 
-var httpURL = php.MustCompile(`{^https?://}i`)
-
 // NewFile ports JsonFile::__construct. httpDownloader and io may be nil.
 func NewFile(path string, httpDownloader HTTPDownloader, io io.IO) (*File, error) {
 	if httpDownloader == nil {
-		if ok, err := httpURL.IsMatch(path); err != nil {
-			return nil, err
-		} else if ok {
+		if util.IsHTTPURL(path) {
 			return nil, &util.InvalidArgumentError{Message: "http urls require a HttpDownloader instance to be passed"}
 		}
 	}
@@ -207,7 +203,9 @@ func (f *File) readContent() (string, error) {
 		json = body
 	} else {
 		// the exceptions thrown here are wrapped by read()'s catch
-		if !util.IsReadable(f.path) {
+		// PHP's plain files wrapper reads file:// URLs as the paths they name
+		localPath := util.GetPlatformPath(f.path)
+		if !util.IsReadable(localPath) {
 			return "", &util.RuntimeError{Message: "Could not read " + f.path + "\n\n" + `The file "` + f.path + `" is not readable.`}
 		}
 		if f.io != nil && f.io.IsDebug() {
@@ -217,7 +215,7 @@ func (f *File) readContent() (string, error) {
 			}
 			f.io.WriteError("Reading "+f.path+realpathInfo, true, io.Normal)
 		}
-		data, err := os.ReadFile(f.path)
+		data, err := os.ReadFile(localPath)
 		if err != nil {
 			return "", &util.RuntimeError{Message: "Could not read " + f.path}
 		}

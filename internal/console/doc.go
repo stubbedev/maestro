@@ -1,5 +1,5 @@
-// Package console is a port of the subset of symfony/console v5.4.47 (the
-// version Composer 2.10.3 ships) that Composer uses, plus Composer's own
+// Package console is a port of the subset of symfony/console (the
+// version the pinned Composer locks) that Composer uses, plus Composer's own
 // console helpers (src/Composer/Console/*, src/Composer/Question/*). Output
 // must be byte-identical to the PHP implementation, so the code follows the
 // PHP sources closely, quirks included.

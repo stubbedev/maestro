@@ -1,9 +1,11 @@
 package archiver_test
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"testing"
+	"time"
 
 	"github.com/stubbedev/maestro/internal/downloader"
 	mio "github.com/stubbedev/maestro/internal/io"
@@ -201,4 +203,177 @@ func TestArchiveManager_GetPackageFilename(t *testing.T) {
 	if got := m.PackageFilename(setupPackage(testDir)); got != "archivertest-archivertest-master-4f26ae" {
 		t.Fatalf("got %q", got)
 	}
+}
+
+// fakeDownloads is createManagerWithFakeDownloads's DownloadManager mock:
+// it records each download path and writes a file there.
+type fakeDownloads struct {
+	t           *testing.T
+	sourcePaths []string
+}
+
+func (d *fakeDownloads) Download(_ pkg.PackageInterface, path string, _ pkg.PackageInterface) (http.Waitable, error) {
+	d.sourcePaths = append(d.sourcePaths, path)
+	if err := os.WriteFile(path+"/file.txt", []byte("content"), 0o644); err != nil {
+		d.t.Fatal(err)
+	}
+
+	return util.Resolved(""), nil
+}
+
+func (*fakeDownloads) Install(pkg.PackageInterface, string) (http.Waitable, error) {
+	return util.Resolved(""), nil
+}
+
+// noDownloads is a DownloadManager mock that expects never to be called.
+type noDownloads struct{ t *testing.T }
+
+func (d noDownloads) Download(pkg.PackageInterface, string, pkg.PackageInterface) (http.Waitable, error) {
+	d.t.Fatal("download called")
+
+	return nil, nil
+}
+
+func (d noDownloads) Install(pkg.PackageInterface, string) (http.Waitable, error) {
+	d.t.Fatal("install called")
+
+	return nil, nil
+}
+
+// failingArchiver is the ArchiverInterface mock that writes a partial
+// archive and fails.
+type failingArchiver struct{ tempTargets []string }
+
+func (*failingArchiver) Supports(string, pkg.NullString) bool { return true }
+
+func (a *failingArchiver) Archive(_, target, _ string, _ []string, _ bool) (string, error) {
+	a.tempTargets = append(a.tempTargets, target)
+	if err := os.WriteFile(target, []byte("partial"), 0o644); err != nil {
+		return "", err
+	}
+
+	return "", &util.RuntimeError{Message: "Archiving failed"}
+}
+
+func newFactoryArchiveManager(dm archiver.DownloadManager) *archiver.ArchiveManager {
+	m := archiver.NewArchiveManager(dm, syncLoop{})
+	m.AddArchiver(archiver.NewZipArchiver())
+	m.AddArchiver(archiver.NewPharArchiver())
+
+	return m
+}
+
+func assertNotExists(t *testing.T, path string) {
+	t.Helper()
+
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		t.Errorf("%s exists (%v)", path, err)
+	}
+}
+
+func TestArchiveManager_ArchiveWithoutOverwriteCleansUpDownloadedSources(t *testing.T) {
+	testDir := util.Realpath(t.TempDir())
+	targetDir := testDir + "/composer_archiver_tests"
+	dm := &fakeDownloads{t: t}
+	m := newFactoryArchiveManager(dm)
+	m.SetOverwriteFiles(false)
+
+	p := setupPackage(testDir)
+	target := targetDir + "/" + m.PackageFilename(p) + ".tar"
+
+	if err := util.EnsureDirectoryExists(targetDir); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(target, []byte("existing archive"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	mtime := time.Now().Add(-time.Hour).Truncate(time.Second)
+	if err := os.Chtimes(target, mtime, mtime); err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := m.Archive(p, "tar", targetDir, pkg.NullString{}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if util.Realpath(result) != util.Realpath(target) {
+		t.Errorf("result %q, want %q", result, target)
+	}
+
+	if data, _ := os.ReadFile(target); string(data) != "existing archive" {
+		t.Errorf("target content %q", data)
+	}
+
+	if fi, err := os.Stat(target); err != nil || !fi.ModTime().Equal(mtime) {
+		t.Errorf("target mtime changed: %v, %v", fi, err)
+	}
+
+	if len(dm.sourcePaths) != 1 {
+		t.Fatalf("source paths %q", dm.sourcePaths)
+	}
+
+	assertNotExists(t, dm.sourcePaths[0])
+}
+
+func TestArchiveManager_ArchiveWithoutOverwriteSkipsDownloadForExistingCustomFileName(t *testing.T) {
+	testDir := util.Realpath(t.TempDir())
+	targetDir := testDir + "/composer_archiver_tests"
+	m := newFactoryArchiveManager(noDownloads{t})
+	m.SetOverwriteFiles(false)
+
+	target := targetDir + "/custom-name.tar"
+	if err := util.EnsureDirectoryExists(targetDir); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(target, []byte("existing archive"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := m.Archive(setupPackage(testDir), "tar", targetDir, pkg.Str("custom-name"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if util.Realpath(result) != util.Realpath(target) {
+		t.Errorf("result %q, want %q", result, target)
+	}
+
+	if data, _ := os.ReadFile(target); string(data) != "existing archive" {
+		t.Errorf("target content %q", data)
+	}
+}
+
+func TestArchiveManager_ArchiveFailureCleansUpDownloadedSourcesAndTempArchive(t *testing.T) {
+	testDir := util.Realpath(t.TempDir())
+	targetDir := testDir + "/composer_archiver_tests"
+	dm := &fakeDownloads{t: t}
+	failing := &failingArchiver{}
+	m := archiver.NewArchiveManager(dm, syncLoop{})
+	m.AddArchiver(failing)
+
+	p := setupPackage(testDir)
+
+	_, err := m.Archive(p, "tar", targetDir, pkg.NullString{}, false)
+
+	var runtimeErr *util.RuntimeError
+	if !errors.As(err, &runtimeErr) || runtimeErr.Message != "Archiving failed" {
+		t.Fatalf("error %v, want the archiver's RuntimeException", err)
+	}
+
+	if len(dm.sourcePaths) != 1 {
+		t.Fatalf("source paths %q", dm.sourcePaths)
+	}
+
+	assertNotExists(t, dm.sourcePaths[0])
+
+	if len(failing.tempTargets) != 1 {
+		t.Fatalf("temp targets %q", failing.tempTargets)
+	}
+
+	assertNotExists(t, failing.tempTargets[0])
+	assertNotExists(t, targetDir+"/"+m.PackageFilename(p)+".tar")
 }

@@ -13,7 +13,7 @@ type TrimmedBufferOutput struct {
 
 // NewTrimmedBufferOutput mirrors new TrimmedBufferOutput($maxLength,
 // $verbosity, $decorated, $formatter).
-func NewTrimmedBufferOutput(maxLength, verbosity int, decorated bool, formatter Formatter) (*TrimmedBufferOutput, error) {
+func NewTrimmedBufferOutput(maxLength int, verbosity Verbosity, decorated bool, formatter Formatter) (*TrimmedBufferOutput, error) {
 	if maxLength <= 0 {
 		return nil, newError(KindInvalidArgument,
 			`"%s()" expects a strictly positive maxLength. Got %d.`, `Symfony\Component\Console\Output\TrimmedBufferOutput::__construct`, maxLength)

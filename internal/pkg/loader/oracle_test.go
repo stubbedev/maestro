@@ -1,5 +1,5 @@
 // Differential tests against the goldens tools/oracle/pkg/loader.php
-// records by running the real Composer 2.11.0.
+// records by running the pinned Composer.
 
 package loader_test
 

@@ -1,4 +1,4 @@
-// Ports PHP's date parser (timelib 2022.17's timelib_strtotime in
+// Ports PHP 8.4.28's date parser (timelib 2022.17's timelib_strtotime in
 // parse_date.re, behind new \DateTime($s, new \DateTimeZone('UTC')) and
 // php_date_initialize) for the strings package metadata carries.
 //
@@ -38,7 +38,7 @@ type DateTimeError struct {
 	Time     string
 	Position int
 	// Character is the byte at Position of the trimmed string timelib
-	// scans (0 for Time[Position]).
+	// scans, 0 when timelib reports none.
 	Character byte
 	Message   string
 }
@@ -48,10 +48,6 @@ func (*DateTimeError) PHPClass() string { return "DateMalformedStringException" 
 
 func (e *DateTimeError) Error() string {
 	c := e.Character
-	if c == 0 && e.Position < len(e.Time) {
-		c = e.Time[e.Position]
-	}
-
 	if c == 0 {
 		c = ' ' // php_date_initialize prints a NUL character as a space
 	}
@@ -74,11 +70,15 @@ func parseDateTime(s string) (time.Time, error) { return parseDateTimeAt(s, time
 // now as the current time: the fields s leaves unset come from now in UTC
 // (timelib_fill_holes), and the result keeps the zone s names (only its
 // offset is meaningful: offset and abbreviation zones are named like
-// PHP's offset zones, "+05:30"). An empty or blank string is now, a
-// military zone letter ("a" to "z" but "j") is now's wall clock in that
+// PHP's offset zones, "+05:30"). An empty string is now, a blank one is
+// refused ("Empty string"), a military zone letter ("a" to "z" but "j") is now's wall clock in that
 // zone, and bare digits are read as timelib reads them ("1234" is 12:34
 // today, "2460" the year 2460, "123456" 12:34:56, "20120101" a date).
 func parseDateTimeAt(s string, now time.Time) (time.Time, error) {
+	if s == "" {
+		s = "now"
+	}
+
 	if p, ok := quickStrToTime(s); ok {
 		return p.resolve(now), nil
 	}
@@ -279,19 +279,21 @@ type dtScanner struct {
 // strToTime ports timelib_strtotime, stopping at the first error (the
 // only one new \DateTime() reports).
 func strToTime(input string) (*dtParsed, error) {
-	// php_date_initialize reads "" as "now"; timelib trims C isspace()
-	// from both ends, leaving at least one character.
+	// timelib trims C isspace() from both ends and refuses what is left
+	// empty.
 	b := []byte(input)
 	start, end := 0, len(b)-1
 
-	if len(b) > 0 {
-		for start < end && isCSpace(b[start]) {
-			start++
-		}
+	for start <= end && isCSpace(b[start]) {
+		start++
+	}
 
-		for end > start && isCSpace(b[end]) {
-			end--
-		}
+	for end > start && isCSpace(b[end]) {
+		end--
+	}
+
+	if end < start {
+		return nil, &DateTimeError{Time: input, Message: "Empty string"}
 	}
 
 	sc := &dtScanner{n: end + 1 - start}

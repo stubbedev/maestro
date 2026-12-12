@@ -153,9 +153,16 @@ func TestFilterRepository_RepoMatching(t *testing.T) {
 		{all, filterOptions(nil, []string{}, nil)},
 		{all, filterOptions(nil, nil, nil)},
 	} {
-		repo := must(NewFilterRepository(filterFixture(t), c.config))
+		fixture := filterFixture(t)
+		repo := must(NewFilterRepository(fixture, c.config))
 		if got := names(must(repo.Packages())); !slices.Equal(got, c.expected) {
 			t.Errorf("case %d: %v", i, got)
+		}
+
+		for _, p := range must(fixture.Packages()) {
+			if has := must(repo.HasPackage(p)); has != slices.Contains(c.expected, p.Name()) {
+				t.Errorf("case %d: hasPackage(%s) = %v", i, p.Name(), has)
+			}
 		}
 	}
 }

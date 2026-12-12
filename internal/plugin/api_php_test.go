@@ -55,7 +55,7 @@ type project struct {
 	stdout  *os.File
 }
 
-func newProject(t *testing.T, fixture string, verbosity int, configure ...func(*Options)) *project {
+func newProject(t *testing.T, fixture string, verbosity console.Verbosity, configure ...func(*Options)) *project {
 	t.Helper()
 
 	dir := t.TempDir()

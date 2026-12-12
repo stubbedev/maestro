@@ -111,6 +111,9 @@ func (d *GitDownloader) doDownload(p pkg.PackageInterface, _, url string, _ pkg.
 		d.io.WriteError("    Cloning to cache at "+cachePath, true, mio.Debug)
 
 		ref := p.SourceReference().S
+		if err := assertValidReference(ref); err != nil {
+			return err
+		}
 
 		inMirror, err := d.gitUtil.FetchRefOrSyncMirror(url, cachePath, ref, p.PrettyVersion())
 		if err != nil {
@@ -143,6 +146,9 @@ func (d *GitDownloader) doInstall(p pkg.PackageInterface, path, url string) erro
 	}
 
 	ref := p.SourceReference().S
+	if err := assertValidReference(ref); err != nil {
+		return err
+	}
 
 	var (
 		msg      string
@@ -154,9 +160,16 @@ func (d *GitDownloader) doInstall(p pkg.PackageInterface, path, url string) erro
 	if d.isCached(p, ref) {
 		msg = "Cloning " + d.shortHash(ref) + " from cache"
 
-		if d.storeEligible(p, path) {
-			storeID, useStore = d.gitStoreKey(p, url, cachePath, path)
+		bypass := d.storeEligibility(p, path)
+		if bypass == nil {
+			storeID, bypass = d.gitStoreKey(p, url, cachePath, path)
 		}
+
+		if bypass != nil {
+			d.io.WriteError("    Not using the package store for "+p.Name()+": "+bypass.Error(), true, mio.Debug)
+		}
+
+		useStore = bypass == nil
 
 		if useStore {
 			d.io.WriteError(msg, true, mio.Normal)
@@ -250,6 +263,9 @@ func (d *GitDownloader) doUpdate(_, target pkg.PackageInterface, path, url strin
 	}
 
 	ref := target.SourceReference().S
+	if err := assertValidReference(ref); err != nil {
+		return err
+	}
 
 	var msg, remoteURL string
 
@@ -600,8 +616,12 @@ func (d *GitDownloader) reapplyChanges(path string) error {
 
 // updateToCommit is updateToCommit(): checks out reference at path. Its
 // PHP result, a commit checked out in place of a missing reference, is
-// always null in Composer 2.10.
+// always null in the pinned Composer.
 func (d *GitDownloader) updateToCommit(p pkg.PackageInterface, path, reference, prettyVersion string) error {
+	if err := assertValidReference(reference); err != nil {
+		return err
+	}
+
 	d.mu.Lock()
 	var force []string
 	if d.hasDiscardedChanges[path] || d.hasStashedChanges[path] {
@@ -618,6 +638,10 @@ func (d *GitDownloader) updateToCommit(p pkg.PackageInterface, path, reference, 
 	branch, _, err := devAffixes.Replace(prettyVersion, "", -1)
 	if err != nil {
 		return err
+	}
+	// the branch name is derived from the version and is used as a command argument below
+	if strings.HasPrefix(branch, "-") {
+		return &util.RuntimeError{Message: "Invalid branch name detected. Branch must not start with a -, given: " + branch}
 	}
 
 	var output string
@@ -782,6 +806,10 @@ func inArrayStrict(needle string, list any) bool {
 }
 
 func (d *GitDownloader) commitLogs(fromReference, toReference, path string) (string, error) {
+	if err := assertValidReferences(fromReference, toReference); err != nil {
+		return "", err
+	}
+
 	path = d.normalizePath(path)
 
 	flags, err := vcsutil.GetNoShowSignatureFlags(d.process)

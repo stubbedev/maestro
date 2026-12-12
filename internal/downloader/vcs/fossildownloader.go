@@ -29,6 +29,10 @@ func (d *FossilDownloader) doDownload(pkg.PackageInterface, string, string, pkg.
 }
 
 func (d *FossilDownloader) doInstall(p pkg.PackageInterface, path, url string) error {
+	if err := assertValidReference(p.SourceReference().S); err != nil {
+		return err
+	}
+
 	// Ensure we are allowed to use this URL by config
 	if err := d.config.ProhibitURLByConfig(url, d.io, nil); err != nil {
 		return err
@@ -52,6 +56,10 @@ func (d *FossilDownloader) doInstall(p pkg.PackageInterface, path, url string) e
 }
 
 func (d *FossilDownloader) doUpdate(_, target pkg.PackageInterface, path, url string) error {
+	if err := assertValidReference(target.SourceReference().S); err != nil {
+		return err
+	}
+
 	// Ensure we are allowed to use this URL by config
 	if err := d.config.ProhibitURLByConfig(url, d.io, nil); err != nil {
 		return err
@@ -85,7 +93,11 @@ func (d *FossilDownloader) LocalChanges(_ pkg.PackageInterface, path string) (pk
 	return trimmedOrNull(output), nil
 }
 
-func (d *FossilDownloader) commitLogs(_, toReference, path string) (string, error) {
+func (d *FossilDownloader) commitLogs(fromReference, toReference, path string) (string, error) {
+	if err := assertValidReferences(fromReference, toReference); err != nil {
+		return "", err
+	}
+
 	var output string
 	if err := d.mustExecuteSanitized([]string{"fossil", "timeline", "-t", "ci", "-W", "0", "-n", "0", "before", toReference}, &output, util.Realpath(path)); err != nil {
 		return "", err

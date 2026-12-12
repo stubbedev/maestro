@@ -4,7 +4,7 @@ import (
 	"testing"
 )
 
-// The messages of a few exceptions, as Composer 2.10.3 words them (where
+// The messages of a few exceptions, as the pinned Composer words them (where
 // they were thrown is free, docs/PORTING.md "The contract").
 func TestErrorMessages(t *testing.T) {
 	missing := t.TempDir() + "/missing"

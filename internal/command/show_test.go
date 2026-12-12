@@ -279,6 +279,7 @@ Everything up to date`, gbTrim(appTester))
 
 func TestShowCommand_OutdatedStrictFailsForPackagesMissingFromAllRepositories(t *testing.T) {
 	commandtest.InitTempComposer(t, php.ArrayOf(
+		"repositories", php.ListOf(),
 		"require", php.ArrayOf("vendor/removed", "^1.0"),
 	), nil, nil, true)
 
@@ -567,6 +568,46 @@ func TestShowCommand_LockedShowsAllLocked(t *testing.T) {
 vendor/locked2 2.0.0 description of locked2 package`, gbTrim(appTester))
 }
 
+func TestShowCommand_LockedPathOfPackageWhichIsNotInstalled(t *testing.T) {
+	commandtest.InitTempComposer(t, nil, nil, nil, true)
+	commandtest.CreateComposerLock(t, gbPkgs(commandtest.GetPackage(t, "vendor/locked", "3.0.0")), nil)
+
+	appTester := gbRun(t, gbParams("command", "show", "--locked", true, "--path", true))
+	showAssertStatus(t, appTester, 0)
+	gbAssertSame(t, "vendor/locked null", gbTrim(appTester))
+
+	appTester = gbRun(t, gbParams("command", "show", "--locked", true, "--path", true, "--format", "json"))
+	showAssertStatus(t, appTester, 0)
+	var listed struct {
+		Locked []map[string]any `json:"locked"`
+	}
+	if err := gojson.Unmarshal([]byte(appTester.Display(true)), &listed); err != nil {
+		t.Fatal(err)
+	}
+	want := []map[string]any{{"name": "vendor/locked", "direct-dependency": false, "homepage": nil, "source": nil, "path": nil, "abandoned": false}}
+	if !reflect.DeepEqual(listed.Locked, want) {
+		t.Errorf("locked = %#v, want %#v", listed.Locked, want)
+	}
+
+	appTester = gbRun(t, gbParams("command", "show", "--locked", true, "--path", true, "package", "vendor/locked"))
+	showAssertStatus(t, appTester, 0)
+	gbAssertSame(t, "vendor/locked null", gbTrim(appTester))
+
+	appTester = gbRun(t, gbParams("command", "show", "--locked", true, "package", "vendor/locked"))
+	showAssertStatus(t, appTester, 0)
+	gbContains(t, appTester.Display(true), "\npath     : null\n")
+
+	appTester = gbRun(t, gbParams("command", "show", "--locked", true, "package", "vendor/locked", "--format", "json"))
+	showAssertStatus(t, appTester, 0)
+	var single map[string]any
+	if err := gojson.Unmarshal([]byte(appTester.Display(true)), &single); err != nil {
+		t.Fatal(err)
+	}
+	if path, ok := single["path"]; !ok || path != nil {
+		t.Errorf("path = %#v (set: %v), want null", path, ok)
+	}
+}
+
 func TestShowCommand_InvalidOptionCombinations(t *testing.T) {
 	const (
 		direct = "The --direct (-D) option is not usable in combination with --all, --platform (-p) or --available (-a)"
@@ -636,6 +677,7 @@ func TestShowCommand_Self(t *testing.T) {
 	today := time.Now().UTC().Format("2006-01-02")
 	commandtest.InitTempComposer(t, php.ArrayOf("name", "vendor/package", "version", "1.2.3", "time", today), nil, nil, true)
 
+	cwd := showWorkingDir(t)
 	appTester := gbRun(t, gbParams("command", "show", "--self", true))
 	expected := [][2]string{
 		{"name", "vendor/package"},
@@ -647,7 +689,7 @@ func TestShowCommand_Self(t *testing.T) {
 		{"homepage", ""},
 		{"source", "[]  "},
 		{"dist", "[]  "},
-		{"path", ""},
+		{"path", cwd},
 		{"names", "vendor/package"},
 	}
 	var lines []string
@@ -656,6 +698,64 @@ func TestShowCommand_Self(t *testing.T) {
 	}
 
 	gbAssertSame(t, strings.Join(lines, "\n")+"\n", appTester.Display(true))
+}
+
+func TestShowCommand_SelfPathIsWorkingDir(t *testing.T) {
+	commandtest.InitTempComposer(t, php.ArrayOf("name", "vendor/package", "version", "1.2.3"), nil, nil, true)
+	commandtest.CreateComposerLock(t, gbPkgs(commandtest.GetPackage(t, "vendor/locked", "3.0.0")), nil)
+	cwd := showWorkingDir(t)
+
+	appTester := gbRun(t, gbParams("command", "show", "--self", true, "--path", true))
+	gbAssertSame(t, "vendor/package "+cwd, gbTrim(appTester))
+
+	appTester = gbRun(t, gbParams("command", "show", "--self", true, "--format", "json"))
+	var self map[string]any
+	if err := gojson.Unmarshal([]byte(appTester.Display(true)), &self); err != nil {
+		t.Fatal(err)
+	}
+	if self["path"] != cwd {
+		t.Errorf("path = %#v, want %q", self["path"], cwd)
+	}
+
+	appTester = gbRun(t, gbParams("command", "show", "--locked", true, "--self", true, "--path", true))
+	gbAssertSame(t, "vendor/locked null\nvendor/package "+cwd, gbTrim(appTester))
+}
+
+func TestShowCommand_SelfPathFollowsComposerEnv(t *testing.T) {
+	commandtest.InitTempComposer(t, nil, nil, nil, true)
+	if err := os.Mkdir("sub", 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("sub/composer.json", []byte(`{"name": "vendor/sub"}`), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	expected, ok := php.Realpath("sub")
+	if !ok {
+		t.Fatal("realpath(sub) failed")
+	}
+
+	t.Setenv("COMPOSER_ROOT_VERSION", pkg.DefaultPrettyVersion)
+	t.Setenv("COMPOSER", "sub/composer.json")
+	appTester := gbRun(t, gbParams("command", "show", "--self", true, "--path", true))
+	gbAssertSame(t, "vendor/sub "+expected, gbTrim(appTester))
+}
+
+// showWorkingDir is getcwd().
+func showWorkingDir(t *testing.T) string {
+	t.Helper()
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return cwd
+}
+
+func showAssertStatus(t *testing.T, appTester *commandtest.ApplicationTester, want int) {
+	t.Helper()
+	if appTester.StatusCode() != want {
+		t.Errorf("status %d, want %d", appTester.StatusCode(), want)
+	}
 }
 
 func TestShowCommand_NotInstalledError(t *testing.T) {

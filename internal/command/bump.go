@@ -251,7 +251,11 @@ func (c *BumpCommand) DoBump(out io.IO, devOnly, noDevOnly, dryRun bool, package
 			return 0, err
 		}
 		if locked && php.ToBool(lockEnabled) {
-			if err := locker.UpdateHash(composerJSON.Path(), nil); err != nil {
+			vendorDir, err := configString(cfg, "vendor-dir")
+			if err != nil {
+				return 0, err
+			}
+			if err := locker.UpdateHash(composerJSON.Path(), nil, vendorDir); err != nil {
 				return 0, err
 			}
 		}

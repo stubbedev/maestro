@@ -1,4 +1,4 @@
-// Ports tests/ClassMapTest.php of composer/class-map-generator 1.8.0.
+// Ports tests/ClassMapTest.php of composer/class-map-generator 1.9.0.
 
 package classmap
 

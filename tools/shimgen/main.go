@@ -1,7 +1,10 @@
 // Command shimgen generates the plugin shim's presence-parity stubs
-// (docs/PLUGINS.md D7, §5.1, §9.2): it reflects every class of Composer
-// 2.11.0's src/ with reflect.php, writes the reflection as the parity
-// golden internal/plugin/testdata/apiparity.json.gz, and writes a stub
+// (docs/PLUGINS.md D7, §5.1, §9.2): it reflects every class of the
+// Composer release's src/ (internal/upstream) with reflect.php, writes the
+// reflection as the parity golden internal/plugin/testdata/apiparity.json.gz,
+// records the hashes of the method bodies of the classes the shim
+// implements by hand in internal/plugin/testdata/apibodies.txt (a body
+// that changed since its last review becomes "unreviewed"), and writes a stub
 // with Composer's exact signatures into internal/plugin/php/stubs/ for
 // every class the shim does not implement by hand (internal/plugin/php/src)
 // or embed verbatim (ClassLoader, InstalledVersions). It then rebuilds the
@@ -18,13 +21,13 @@ import (
 	"compress/gzip"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 
-	"github.com/stubbedev/maestro/internal/classmap"
 	"github.com/stubbedev/maestro/internal/php"
 	"github.com/stubbedev/maestro/internal/plugin/shimbuild"
 )
@@ -33,6 +36,7 @@ func main() {
 	ref := flag.String("ref", ".ref/composer", "the checkout of the Composer release maestro ports (internal/upstream), with vendor/ installed")
 	shim := flag.String("shim", "internal/plugin/php", "the shim source tree")
 	golden := flag.String("golden", "internal/plugin/testdata/apiparity.json.gz", "the parity golden to write")
+	bodies := flag.String("bodies", "internal/plugin/"+shimbuild.BodiesFile, "the record of the mirrored method bodies to update")
 	indexOnly := flag.Bool("index", false, "only rebuild the autoload index and the manifest")
 	flag.Parse()
 
@@ -40,7 +44,7 @@ func main() {
 	if *indexOnly {
 		err = shimbuild.WriteIndex(*shim)
 	} else {
-		err = run(*ref, *shim, *golden)
+		err = run(*ref, *shim, *golden, *bodies)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "shimgen:", err)
@@ -48,7 +52,7 @@ func main() {
 	}
 }
 
-func run(ref, shim, golden string) error {
+func run(ref, shim, golden, bodies string) error {
 	reflectPHP, err := filepath.Abs("tools/shimgen/reflect.php")
 	if err != nil {
 		return err
@@ -70,18 +74,17 @@ func run(ref, shim, golden string) error {
 		return err
 	}
 
-	handWritten := map[string]bool{}
+	mirrored, err := shimbuild.MirroredClasses(shim)
+	if err != nil {
+		return err
+	}
+	if err := writeBodies(reflectPHP, ref, bodies, mirrored); err != nil {
+		return err
+	}
+
+	handWritten := maps.Clone(mirrored)
 	for class := range shimbuild.VirtualClasses {
 		handWritten[class] = true
-	}
-	if _, err := os.Stat(filepath.Join(shim, shimbuild.SrcDir)); err == nil {
-		m, err := classmap.CreateMap(filepath.Join(shim, shimbuild.SrcDir))
-		if err != nil {
-			return err
-		}
-		for class := range m.Map() {
-			handWritten[class] = true
-		}
 	}
 
 	stubs := filepath.Join(shim, shimbuild.StubsDir)
@@ -106,6 +109,37 @@ func run(ref, shim, golden string) error {
 	fmt.Printf("%d classes reflected, %d stubs written\n", len(api.Classes), n)
 
 	return shimbuild.WriteIndex(shim)
+}
+
+// writeBodies records the hashes of the upstream method bodies the shim
+// mirrors in file, keeping the review of every body that did not change.
+func writeBodies(reflectPHP, ref, file string, mirrored map[string]bool) error {
+	cmd := exec.Command("php", reflectPHP, "bodies", ref) //nolint:gosec // a developer tool run on the given checkout.
+	cmd.Stderr = os.Stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("reflect.php bodies: %w", err)
+	}
+
+	hashes, err := shimbuild.ParseBodies(out)
+	if err != nil {
+		return err
+	}
+	old, err := shimbuild.ReadReviews(file)
+	if err != nil {
+		return err
+	}
+	reviews := shimbuild.MergeReviews(old, shimbuild.MirroredBodies(hashes, mirrored))
+
+	unreviewed := 0
+	for _, r := range reviews {
+		if r.Reviewed == shimbuild.Unreviewed {
+			unreviewed++
+		}
+	}
+	fmt.Printf("%d mirrored method bodies, %d unreviewed\n", len(reviews), unreviewed)
+
+	return os.WriteFile(file, shimbuild.FormatReviews(reviews), 0o644)
 }
 
 // writeGolden writes the reflection gzipped, deterministically (no name

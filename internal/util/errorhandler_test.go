@@ -10,7 +10,7 @@ import (
 )
 
 // TestTriggerDeprecation checks which deprecation notices ErrorHandler
-// shows, as Composer 2.10.3 on PHP 8.4.25 does: none before
+// shows, as the pinned Composer on PHP 8.4.25 does: none before
 // ErrorHandler::register(), then at normal verbosity the first one and a
 // hint that more were hidden, at -v all of them. The notices' format, their
 // sites and the stack traces shown at -v are free (docs/PORTING.md "The
@@ -21,7 +21,7 @@ func TestTriggerDeprecation(t *testing.T) {
 	const hidden = "More deprecation notices were hidden, run again with `-v` to show them."
 
 	for _, c := range []struct {
-		verbosity int
+		verbosity console.Verbosity
 		shown     []string
 		notShown  []string
 	}{
