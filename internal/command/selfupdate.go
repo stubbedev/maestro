@@ -419,7 +419,7 @@ func (r releaseSource) apiURL(path string) string {
 }
 
 // fetch reads one release from the GitHub API.
-func (r releaseSource) fetch(d *http.HttpDownloader, path string) (*release, error) {
+func (r releaseSource) fetch(d http.Getter, path string) (*release, error) {
 	resp, err := d.Get(r.apiURL(path), nil)
 	if err != nil {
 		return nil, err
@@ -435,7 +435,7 @@ func (r releaseSource) fetch(d *http.HttpDownloader, path string) (*release, err
 // latest is the newest release of the channel: stable takes
 // /releases/latest (no pre-releases), preview and snapshot the newest of
 // /releases.
-func (r releaseSource) latest(d *http.HttpDownloader, channel string) (*release, error) {
+func (r releaseSource) latest(d http.Getter, channel string) (*release, error) {
 	if channel != "preview" && channel != "snapshot" {
 		return r.fetch(d, "/releases/latest")
 	}

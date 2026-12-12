@@ -7,14 +7,12 @@ import (
 	"context"
 	gojson "encoding/json"
 	"encoding/pem"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stubbedev/maestro/internal/command"
 	"github.com/stubbedev/maestro/internal/command/commandtest"
@@ -23,40 +21,92 @@ import (
 	"github.com/stubbedev/maestro/internal/platform"
 	"github.com/stubbedev/maestro/internal/util"
 	utilhttp "github.com/stubbedev/maestro/internal/util/http"
+	"github.com/stubbedev/maestro/internal/util/http/httpmock"
 )
 
-// requirePackagist skips tests that, like Composer's, talk to packagist.org
-// and GitHub when the network is unreachable.
-func requirePackagist(t *testing.T) {
+// packagistAdvisories is the security-advisories API answer for
+// composer/composer, a fixture of testdata/diagnose.
+type packagistAdvisories string
+
+const (
+	noAdvisories       packagistAdvisories = "advisories-none.json"
+	composerAdvisories packagistAdvisories = "advisories-composer.json"
+)
+
+func diagnoseFixture(t *testing.T, name string) string {
 	t.Helper()
-	conn, err := net.DialTimeout("tcp", "repo.packagist.org:443", 3*time.Second)
+	data, err := os.ReadFile(filepath.Join("testdata", "diagnose", name))
 	if err != nil {
-		t.Skipf("packagist.org unreachable: %v", err)
+		t.Fatalf("reading diagnose fixture %s: %v", name, err)
 	}
-	_ = conn.Close()
+
+	return string(data)
 }
 
-func TestDiagnoseCommand_CmdFail(t *testing.T) {
-	requirePackagist(t)
-	commandtest.InitTempComposer(t, `{"name": "foo/bar", "description": "test pkg"}`, nil, nil, true)
+// diagnoseNetwork is a strict mock of every request diagnose makes
+// without github-oauth: packagist's root and security-advisories API for
+// the audit of Composer, packagist over http and https, and GitHub's rate
+// limit.
+func diagnoseNetwork(t *testing.T, advisories packagistAdvisories) *httpmock.Downloader {
+	t.Helper()
+	t.Setenv("COMPOSER_DISABLE_NETWORK", "")
+	for _, name := range []string{"http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "no_proxy", "NO_PROXY", "CGI_HTTP_PROXY"} {
+		t.Setenv(name, "")
+	}
+	utilhttp.ResetProxyManager()
+	t.Cleanup(utilhttp.ResetProxyManager)
 
-	appTester := commandtest.GetApplicationTester(t)
+	packages := diagnoseFixture(t, "packages.json")
+	d := httpmock.New()
+	d.Expects([]httpmock.Expectation{
+		{URL: "https://repo.packagist.org/packages.json", Body: packages},
+		{URL: "https://packagist.org/api/security-advisories/", Body: diagnoseFixture(t, string(advisories))},
+		{URL: "http://repo.packagist.org/packages.json", Body: packages},
+		{URL: "https://repo.packagist.org/packages.json", Body: packages},
+		{URL: "https://api.github.com/rate_limit", Body: diagnoseFixture(t, "rate_limit.json")},
+	}, true, nil)
+	t.Cleanup(func() {
+		if err := d.AssertComplete(); err != nil {
+			t.Error(err)
+		}
+	})
+
+	return d
+}
+
+// runDiagnose runs diagnose in appTester with its requests answered by d.
+func runDiagnose(t *testing.T, appTester *commandtest.ApplicationTester, d *httpmock.Downloader) string {
+	t.Helper()
+	cmd, err := appTester.Application.Find("diagnose")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd.(*command.DiagnoseCommand).HTTPDownloader = d
 	if _, err := appTester.RunArgs(commandtest.Options{}, "command", "diagnose"); err != nil {
 		t.Fatal(err)
 	}
+
+	return appTester.Display(true)
+}
+
+func TestDiagnoseCommand_CmdFail(t *testing.T) {
+	d := diagnoseNetwork(t, noAdvisories)
+	commandtest.InitTempComposer(t, `{"name": "foo/bar", "description": "test pkg"}`, nil, nil, true)
+
+	appTester := commandtest.GetApplicationTester(t)
+	output := runDiagnose(t, appTester, d)
 
 	if os.Getenv("COMPOSER_LOWEST_DEPS_TEST") == "1" {
 		if appTester.StatusCode() < 1 {
 			t.Errorf("status %d", appTester.StatusCode())
 		}
 	} else if appTester.StatusCode() != 1 {
-		t.Errorf("status %d, want 1\n%s", appTester.StatusCode(), appTester.Display(true))
+		t.Errorf("status %d, want 1\n%s", appTester.StatusCode(), output)
 	}
 
-	output := appTester.Display(true)
 	for _, want := range []string{
 		"Checking composer.json: <warning>WARNING</warning>\n<warning>No license specified, it is recommended to do so. For closed-source software you may use \"proprietary\" as license.</warning>",
-		"Checking http connectivity to packagist: OK\nChecking https connectivity to packagist: OK\nChecking github.com rate limit: ",
+		"Checking http connectivity to packagist: OK\nChecking https connectivity to packagist: OK\nChecking github.com rate limit: OK\n",
 	} {
 		if !strings.Contains(output, want) {
 			t.Errorf("output lacks %q:\n%s", want, output)
@@ -65,26 +115,55 @@ func TestDiagnoseCommand_CmdFail(t *testing.T) {
 }
 
 func TestDiagnoseCommand_CmdSuccess(t *testing.T) {
-	requirePackagist(t)
+	d := diagnoseNetwork(t, noAdvisories)
 	commandtest.InitTempComposer(t, `{"name": "foo/bar", "description": "test pkg", "license": "MIT"}`, nil, nil, true)
 
 	appTester := commandtest.GetApplicationTester(t)
-	if _, err := appTester.RunArgs(commandtest.Options{}, "command", "diagnose"); err != nil {
-		t.Fatal(err)
-	}
+	output := runDiagnose(t, appTester, d)
 
-	output := appTester.Display(true)
 	if os.Getenv("COMPOSER_LOWEST_DEPS_TEST") != "1" && appTester.StatusCode() != 0 {
 		t.Errorf("status %d, want 0\n%s", appTester.StatusCode(), output)
 	}
 
 	for _, want := range []string{
+		"Checking Composer and its dependencies for vulnerabilities: OK\n",
 		"Checking composer.json: OK",
-		"Checking http connectivity to packagist: OK\nChecking https connectivity to packagist: OK\nChecking github.com rate limit: ",
+		"Checking http connectivity to packagist: OK\nChecking https connectivity to packagist: OK\nChecking github.com rate limit: OK\n",
 	} {
 		if !strings.Contains(output, want) {
 			t.Errorf("output lacks %q:\n%s", want, output)
 		}
+	}
+}
+
+// TestDiagnoseCommand_ComposerAdvisory checks that an advisory affecting
+// the running Composer version is reported with the table of advisories;
+// as in Composer, the audit result carries no error or warning markup, so
+// it leaves the exit code alone.
+func TestDiagnoseCommand_ComposerAdvisory(t *testing.T) {
+	d := diagnoseNetwork(t, composerAdvisories)
+	commandtest.InitTempComposer(t, `{"name": "foo/bar", "description": "test pkg", "license": "MIT"}`, nil, nil, true)
+
+	appTester := commandtest.GetApplicationTester(t)
+	output := runDiagnose(t, appTester, d)
+
+	if os.Getenv("COMPOSER_LOWEST_DEPS_TEST") != "1" && appTester.StatusCode() != 0 {
+		t.Errorf("status %d, want 0\n%s", appTester.StatusCode(), output)
+	}
+	want := "Checking Composer and its dependencies for vulnerabilities: <highlight>Audit found some issues:\n" +
+		"Found 1 security vulnerability advisory affecting 1 package:\n" +
+		"+-------------------+----------------------------------------------------------------------------------+\n" +
+		"| Package           | composer/composer                                                                |\n" +
+		"| Severity          | high                                                                             |\n" +
+		"| Advisory ID       | PKSA-diag-0001                                                                   |\n" +
+		"| CVE               | CVE-2026-0001                                                                    |\n" +
+		"| Title             | Test advisory affecting every Composer release                                   |\n" +
+		"| URL               | https://example.com/advisory                                                     |\n" +
+		"| Affected versions | >=1.0.0                                                                          |\n" +
+		"| Reported at       | 2026-01-01T00:00:00+00:00                                                        |\n" +
+		"+-------------------+----------------------------------------------------------------------------------+\n"
+	if !strings.Contains(output, want) {
+		t.Errorf("output lacks %q:\n%s", want, output)
 	}
 }
 
@@ -249,7 +328,7 @@ func TestDiagnoseCommand_ConfigureCommandWarnings(t *testing.T) {
 // network checks run (allow_url_fopen only gates PHP's streams), and the
 // exit code is 2.
 func TestDiagnoseCommand_NoPHP(t *testing.T) {
-	requirePackagist(t)
+	d := diagnoseNetwork(t, noAdvisories)
 	commandtest.InitTempComposer(t, `{"name": "foo/bar", "description": "test pkg", "license": "MIT"}`, nil, nil, true)
 
 	detector := &platform.Detector{FindPHP: func() (string, bool) { return "", false }}
@@ -257,11 +336,8 @@ func TestDiagnoseCommand_NoPHP(t *testing.T) {
 	app.SetAutoExit(false)
 	app.SetCatchExceptions(false)
 	appTester := commandtest.NewApplicationTester(t, app)
-	if _, err := appTester.RunArgs(commandtest.Options{}, "command", "diagnose"); err != nil {
-		t.Fatal(err)
-	}
+	output := runDiagnose(t, appTester, d)
 
-	output := appTester.Display(true)
 	if appTester.StatusCode() != 2 {
 		t.Errorf("status %d, want 2\n%s", appTester.StatusCode(), output)
 	}
@@ -269,7 +345,7 @@ func TestDiagnoseCommand_NoPHP(t *testing.T) {
 		"Checking Composer and its dependencies for vulnerabilities: OK\n",
 		"Checking PHP: FAIL\nNo php binary was found in PATH. maestro runs PHP code (platform detection, plugins, scripts) with the php first on PATH: install PHP or put it on PATH.\nzip: ",
 		"Checking composer.json: OK\n",
-		"Checking http connectivity to packagist: OK\nChecking https connectivity to packagist: OK\n",
+		"Checking http connectivity to packagist: OK\nChecking https connectivity to packagist: OK\nChecking github.com rate limit: OK\n",
 	} {
 		if !strings.Contains(output, want) {
 			t.Errorf("output lacks %q:\n%s", want, output)

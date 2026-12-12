@@ -1,0 +1,7 @@
+{
+    "packages": [],
+    "metadata-url": "/p2/%package%.json",
+    "security-advisories": {
+        "api-url": "https://packagist.org/api/security-advisories/"
+    }
+}

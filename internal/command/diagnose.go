@@ -72,8 +72,11 @@ type DiagnoseCommand struct {
 	APIBase        string
 	Executable     func() (string, error)
 	CurrentVersion string
+	// HTTPDownloader, when set, answers every request of the checks in
+	// place of the one the factory creates (a test hook).
+	HTTPDownloader composerrepo.HTTPDownloader
 
-	httpDownloader *http.HttpDownloader
+	httpDownloader composerrepo.HTTPDownloader
 	process        *util.ProcessExecutor
 	exitCode       int
 	view           *platform.Snapshot
@@ -282,8 +285,11 @@ func (c *DiagnoseCommand) Execute(in console.Input, out console.Output) (int, er
 		return 0, err
 	}
 
-	if c.httpDownloader, err = c.factory().CreateHttpDownloader(cio, cfg, nil); err != nil {
-		return 0, err
+	c.httpDownloader = c.HTTPDownloader
+	if c.httpDownloader == nil {
+		if c.httpDownloader, err = c.factory().CreateHttpDownloader(cio, cfg, nil); err != nil {
+			return 0, err
+		}
 	}
 
 	// if (strpos(__FILE__, 'phar:') === 0): a release build of maestro;
