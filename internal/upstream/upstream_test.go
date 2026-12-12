@@ -52,15 +52,15 @@ func TestUpstream_NamesOnlyThePin(t *testing.T) {
 // names: spaces, and the comment markers of a comment wrapped between them.
 const versionSeparator = `(?:\s|//|\*|#)+`
 
-// generated finds the header of a generated Go file. Its generator writes
-// what it was generated from, so a library version it names is checked as
-// the tools' are.
+// generated finds the header of a generated Go file.
 var generated = regexp.MustCompile(`\A// Code generated `)
 
-// TestUpstream_NameOnlyLockedLibraries: a library version the tools or a
-// file generated in internal/ name is the one the pinned Composer's
-// composer.lock locks, since the tools run the libraries from .ref and the
-// generated files are made from them. It needs .ref/composer (`ref-sync`).
+// TestUpstream_NameOnlyLockedLibraries: a library version the tools or
+// internal/ name is the one the pinned Composer's composer.lock locks,
+// since the tools run the libraries from .ref, internal/ ports them and
+// the generated files are made from them. Only statements about a
+// library's history name other releases, in the phrasings historical
+// allows. It needs .ref/composer (`ref-sync`).
 func TestUpstream_NameOnlyLockedLibraries(t *testing.T) {
 	const lockFile = "../../.ref/composer/composer.lock"
 	data, err := os.ReadFile(lockFile)
@@ -84,21 +84,19 @@ func TestUpstream_NameOnlyLockedLibraries(t *testing.T) {
 		locked[p.Name] = strings.TrimPrefix(p.Version, "v")
 		names = append(names, regexp.QuoteMeta(p.Name))
 	}
-	named := regexp.MustCompile(`\b(` + strings.Join(names, "|") + `)` + versionSeparator + `v?(\d+\.\d+(?:\.\d+)?)\b`)
-	check := func(path string, data []byte) {
-		for _, m := range named.FindAllSubmatch(data, -1) {
-			name, version := string(m[1]), string(m[2])
-			if want := locked[name]; version != want && !strings.HasPrefix(want, version+".") {
-				t.Errorf("%s names %q; the pinned Composer locks %s %s", path, m[0], name, want)
+	name := `\b(` + strings.Join(names, "|") + `)` + versionSeparator + `v?(\d+\.\d+(?:\.\d+)?)\b`
+	named := regexp.MustCompile(name)
+	historical := regexp.MustCompile(`\bbackport` + versionSeparator + `of` + versionSeparator + name + `'s\b`)
+	for _, root := range []string{"../../tools", "../../internal"} {
+		walkSources(t, root, func(path string, data []byte) {
+			for _, m := range named.FindAllSubmatch(historical.ReplaceAll(data, nil), -1) {
+				name, version := string(m[1]), string(m[2])
+				if want := locked[name]; version != want && !strings.HasPrefix(want, version+".") {
+					t.Errorf("%s names %q; the pinned Composer locks %s %s", path, m[0], name, want)
+				}
 			}
-		}
+		})
 	}
-	walkSources(t, "../../tools", check)
-	walkSources(t, "../../internal", func(path string, data []byte) {
-		if generated.Match(data) {
-			check(path, data)
-		}
-	})
 }
 
 // walkSources calls visit with every file under root outside testdata.
