@@ -157,9 +157,8 @@ func (b *builder) finish() ([]Entry, error) {
 		case Dir:
 			root, prefix = only, n.Path+"/"
 		case Symlink:
-			// is_dir() would follow the link, and rename() would then move
-			// the link itself into place: refuse rather than guess.
-			return nil, errorf(b.format, ErrIrreproducible, n.Path, "the archive's only top-level entry is a symlink")
+			// unwrapping a symlink would make the package dir point anywhere on the filesystem
+			return nil, errorf(b.format, ErrTopLevelSymlink, n.Path, "the archive's only top-level entry is a symlink")
 		case File:
 		}
 	}

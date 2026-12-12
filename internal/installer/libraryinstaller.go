@@ -146,7 +146,7 @@ func (l *LibraryInstaller) IsInstalled(repo repository.InstalledRepositoryInterf
 		return true, nil
 	}
 
-	if isLink(installPath) {
+	if php.IsLink(installPath) {
 		if _, ok := php.Realpath(installPath); !ok {
 			return false, nil
 		}

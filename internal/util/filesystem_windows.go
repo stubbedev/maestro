@@ -88,7 +88,7 @@ func (fs *Filesystem) Junction(target, junction string) error {
 // but whose own lstat mode is not a directory. Go reports junctions (mount
 // point reparse points) as irregular files.
 func IsJunction(junction string) bool {
-	if !php.IsDir(junction) || isLink(junction) {
+	if !php.IsDir(junction) || php.IsLink(junction) {
 		return false
 	}
 

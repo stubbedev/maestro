@@ -44,6 +44,10 @@ func (d *FileDownloader) extractionError(p pkg.PackageInterface, file, path stri
 		return nil, err
 	}
 
+	if errors.Is(ae, archive.ErrTopLevelSymlink) {
+		return nil, topLevelSymlinkError(p)
+	}
+
 	generic := &util.RuntimeError{Message: "Failed to extract " + p.Name() + ": " + ae.Error() + " (maestro cannot extract this archive as Composer would)"}
 
 	if errors.Is(ae, archive.ErrLimit) {

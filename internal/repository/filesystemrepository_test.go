@@ -335,3 +335,23 @@ func TestFilesystemRepository_SafelyLoadInstalledVersions(t *testing.T) {
 		t.Error("installed_relative.php uses $dir and must be rejected")
 	}
 }
+
+func TestFilesystemRepository_SafelyLoadInstalledVersionsAcceptsVarExportFormat(t *testing.T) {
+	dir := t.TempDir()
+	varExport := "<?php return array (\n  'root' => \n  array (\n    'name' => 'acme/root',\n    'aliases' => \n    array (\n    ),\n    'reference' => NULL,\n  ),\n  'versions' => \n  array (\n    'acme/foo' => \n    array (\n      'pretty_version' => '1.2.3',\n      'dev_requirement' => false,\n    ),\n  ),\n);\n"
+	noErr(t, os.WriteFile(dir+"/installed.php", []byte(varExport), 0o666))
+
+	data, ok := SafelyLoadInstalledVersions(dir + "/installed.php")
+	if !ok {
+		t.Fatal("safelyLoadInstalledVersions")
+	}
+
+	want := php.ArrayOf(
+		"root", php.ArrayOf("name", "acme/root", "aliases", php.NewArray(), "reference", nil),
+		"versions", php.ArrayOf("acme/foo", php.ArrayOf("pretty_version", "1.2.3", "dev_requirement", false)),
+	)
+	if !php.StrictEquals(data, want) {
+		got, _ := json.EncodeDefault(data)
+		t.Fatalf("%s", got)
+	}
+}

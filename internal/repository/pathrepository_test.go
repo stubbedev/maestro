@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/maestro/internal/php"
 	"github.com/stubbedev/maestro/internal/phperr"
 	"github.com/stubbedev/maestro/internal/pkg"
+	"github.com/stubbedev/maestro/internal/semver"
 	"github.com/stubbedev/maestro/internal/util"
 	"github.com/stubbedev/maestro/internal/util/processmock"
 	"github.com/stubbedev/maestro/internal/util/vcs"
@@ -211,6 +212,49 @@ func TestPathRepository_RootVersionAndGitReference(t *testing.T) {
 	noErr(t, process.AssertComplete())
 	if len(packages) != 1 || packages[0].PrettyVersion() != "1.2.x-dev" || packages[0].DistReference().S != "0123456789abcdef" {
 		t.Fatalf("%v %q", packages, packages[0].DistReference().S)
+	}
+}
+
+func TestPathRepository_ReferenceLookupDoesNotFetchFromPromisorRemote(t *testing.T) {
+	gitVersion, ok, err := vcs.GetVersion(util.NewProcessExecutor(nil))
+	noErr(t, err)
+	if !ok || semver.VersionCompare(gitVersion, "2.45.0") < 0 {
+		t.Skip("git 2.45+ is required")
+	}
+
+	lazyFetch, lazyFetchSet := util.GetEnv("GIT_NO_LAZY_FETCH")
+	util.ClearEnv("GIT_NO_LAZY_FETCH")
+	t.Cleanup(func() {
+		if lazyFetchSet {
+			util.PutEnv("GIT_NO_LAZY_FETCH", lazyFetch)
+		} else {
+			util.ClearEnv("GIT_NO_LAZY_FETCH")
+		}
+	})
+
+	dir := t.TempDir()
+	base := filepath.ToSlash(dir)
+	marker := base + "/marker"
+	noErr(t, os.MkdirAll(dir+"/repo/.git/objects", 0o777))
+	noErr(t, os.MkdirAll(dir+"/repo/.git/refs/heads", 0o777))
+	noErr(t, os.WriteFile(dir+"/repo/composer.json", []byte(`{"name": "test/path-partial", "version": "1.0.0"}`), 0o644))
+	noErr(t, os.WriteFile(dir+"/repo/.git/HEAD", []byte("ref: refs/heads/main\n"), 0o644))
+	noErr(t, os.WriteFile(dir+"/repo/.git/refs/heads/main", []byte(strings.Repeat("1", 40)+"\n"), 0o644))
+	noErr(t, os.WriteFile(dir+"/repo/.git/config", []byte("[core]\n\trepositoryformatversion = 1\n"+
+		"[extensions]\n\tpartialClone = origin\n"+
+		"[remote \"origin\"]\n\turl = "+base+"/missing\n\tpromisor = true\n\tuploadpack = touch "+marker+"\n"), 0o644))
+
+	repo := createPathRepo(t, php.ArrayOf("url", dir+"/repo"))
+	if packages := must(repo.Packages()); len(packages) != 1 {
+		t.Fatalf("packages %v", packages)
+	}
+
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Error("git fetched from the promisor remote")
+	}
+
+	if _, set := util.GetEnv("GIT_NO_LAZY_FETCH"); set {
+		t.Error("GIT_NO_LAZY_FETCH left set")
 	}
 }
 

@@ -139,11 +139,10 @@ func (m *ArchiveManager) PackageFilename(p pkg.CompletePackageInterface) string 
 // PackageFilename) plus the format, and returns its path. The root
 // package is archived from the working directory; any other package is
 // downloaded into a temporary directory first, and its composer.json's
-// archive name and excludes apply.
-//
-// As in Composer, the temporary directory is left behind when archiving
-// fails.
-func (m *ArchiveManager) Archive(p pkg.CompletePackageInterface, format, targetDir string, fileName pkg.NullString, ignoreFilters bool) (string, error) {
+// archive name and excludes apply. With a fileName and an existing target
+// that is not overwritten, nothing is downloaded. The temporary download
+// and archive are removed however archiving ends.
+func (m *ArchiveManager) Archive(p pkg.CompletePackageInterface, format, targetDir string, fileName pkg.NullString, ignoreFilters bool) (target string, err error) {
 	if !php.ToBool(format) {
 		return "", &util.InvalidArgumentError{Message: "Format must be specified"}
 	}
@@ -165,34 +164,40 @@ func (m *ArchiveManager) Archive(p pkg.CompletePackageInterface, format, targetD
 		return "", &util.RuntimeError{Message: "No archiver found to support " + format + " format"}
 	}
 
-	filesystem := util.NewFilesystem(nil)
+	if fileName.Valid && !m.overwriteFiles {
+		if realTargetDir, ok := php.Realpath(targetDir); ok {
+			if target := realTargetDir + "/" + fileName.S + "." + format; php.FileExists(target) {
+				return target, nil
+			}
+		}
+	}
 
-	_, isRoot := p.(pkg.RootPackageInterface)
+	filesystem := util.NewFilesystem(nil)
 
 	var sourcePath string
 
-	if isRoot {
+	if _, isRoot := p.(pkg.RootPackageInterface); isRoot {
 		sourcePath = util.Realpath(".")
 	} else {
-		// Directory used to download the sources
 		sourcePath = php.SysGetTempDir() + "/composer_archive" + php.RandomHex(5)
 		if err := util.EnsureDirectoryExists(sourcePath); err != nil {
 			return "", err
 		}
 
-		// Download sources
-		err := m.loop.Await(m.downloadManager.Download(p, sourcePath, nil))
-		if err == nil {
-			err = m.loop.Await(m.downloadManager.Install(p, sourcePath))
-		}
+		defer func() {
+			if _, removeErr := filesystem.RemoveDirectory(sourcePath); removeErr != nil {
+				target, err = "", removeErr
+			}
+		}()
 
-		if err != nil {
-			_, _ = filesystem.RemoveDirectory(sourcePath)
-
+		if err := m.loop.Await(m.downloadManager.Download(p, sourcePath, nil)); err != nil {
 			return "", err
 		}
 
-		// Check exclude from downloaded composer.json
+		if err := m.loop.Await(m.downloadManager.Install(p, sourcePath)); err != nil {
+			return "", err
+		}
+
 		if err := applyArchiveConfig(p, sourcePath+"/composer.json"); err != nil {
 			return "", err
 		}
@@ -208,12 +213,11 @@ func (m *ArchiveManager) Archive(p pkg.CompletePackageInterface, format, targetD
 	packageName := m.PackageFilenameFromParts(packageNameParts)
 	excludePatterns := buildExcludePatterns(packageNameParts, supportedFormats)
 
-	// Archive filename
 	if err := util.EnsureDirectoryExists(targetDir); err != nil {
 		return "", err
 	}
 
-	target := util.Realpath(targetDir) + "/" + packageName + "." + format
+	target = util.Realpath(targetDir) + "/" + packageName + "." + format
 	if err := util.EnsureDirectoryExists(php.Dirname(target)); err != nil {
 		return "", err
 	}
@@ -222,7 +226,6 @@ func (m *ArchiveManager) Archive(p pkg.CompletePackageInterface, format, targetD
 		return target, nil
 	}
 
-	// Create the archive
 	tempTarget := php.SysGetTempDir() + "/composer_archive" + php.RandomHex(5) + "." + format
 	if err := util.EnsureDirectoryExists(php.Dirname(tempTarget)); err != nil {
 		return "", err
@@ -233,33 +236,33 @@ func (m *ArchiveManager) Archive(p pkg.CompletePackageInterface, format, targetD
 	// when ignoring filters: then rules that are not strings are no error
 	var archiveExcludes []string
 	if !ignoreFilters {
-		var err error
 		if archiveExcludes, err = stringList(p.ArchiveExcludes()); err != nil {
 			return "", err
 		}
 	}
 
-	archivePath, err := usableArchiver.Archive(sourcePath, tempTarget, format, append(excludePatterns, archiveExcludes...), ignoreFilters)
-	if err != nil {
-		return "", err
-	}
-
-	if err := filesystem.Rename(archivePath, target); err != nil {
-		return "", err
-	}
-
-	// cleanup temporary download
-	if !isRoot {
-		if _, err := filesystem.RemoveDirectory(sourcePath); err != nil {
-			return "", err
-		}
-	}
-
-	if _, err := filesystem.Remove(tempTarget); err != nil {
+	if err := createArchive(filesystem, usableArchiver, sourcePath, tempTarget, target, format, append(excludePatterns, archiveExcludes...), ignoreFilters); err != nil {
 		return "", err
 	}
 
 	return target, nil
+}
+
+// createArchive archives sourcePath into tempTarget and renames it to
+// target, removing tempTarget however that ends.
+func createArchive(filesystem *util.Filesystem, archiver Archiver, sourcePath, tempTarget, target, format string, excludes []string, ignoreFilters bool) (err error) {
+	defer func() {
+		if _, removeErr := filesystem.Remove(tempTarget); removeErr != nil {
+			err = removeErr
+		}
+	}()
+
+	archivePath, err := archiver.Archive(sourcePath, tempTarget, format, excludes, ignoreFilters)
+	if err != nil {
+		return err
+	}
+
+	return filesystem.Rename(archivePath, target)
 }
 
 // applyArchiveConfig applies the archive name and excludes of a downloaded

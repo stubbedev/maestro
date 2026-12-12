@@ -26,10 +26,10 @@ func noComposerJSONError() error {
 
 const noComposerJSONMessage = "No composer.json found either at the top level or within the topmost directory"
 
-// multipleTopLevelDirsError is thrown for archives without a root
-// composer.json and more than one top level directory.
-func multipleTopLevelDirsError(paths []string) error {
-	return &RuntimeError{Message: "Archive has more than one top level directories, and no composer.json was found on the top level, so it's an invalid archive. Top level paths found were: " + strings.Join(paths, ",")}
+// multipleTopLevelEntriesError is thrown for archives without a root
+// composer.json and more than one top level entry.
+func multipleTopLevelEntriesError(paths []string) error {
+	return &RuntimeError{Message: "Archive has more than one top level entry, and no composer.json was found on the top level, so it's an invalid archive. Top level paths found were: " + strings.Join(paths, ",")}
 }
 
 // TarGetComposerJSON ports Tar::getComposerJson: the root composer.json of
@@ -50,14 +50,14 @@ func TarGetComposerJSON(pathToArchive string) (content string, ok bool, err erro
 
 	// The root of a PharData lists the first path segment of each entry,
 	// sorted, without "." and "..".
-	roots := map[string]bool{}
+	roots := map[string]struct{}{}
 
-	for name, entry := range entries {
+	for name := range entries {
 		if strings.HasPrefix(name, ".phar") {
 			continue
 		}
 
-		first, _, nested := strings.Cut(name, "/")
+		first, _, _ := strings.Cut(name, "/")
 		if first == "" || first == "." || first == ".." {
 			continue
 		}
@@ -68,17 +68,15 @@ func TarGetComposerJSON(pathToArchive string) (content string, ok bool, err erro
 			continue
 		}
 
-		roots[first] = roots[first] || nested || entry.isDir
+		roots[first] = struct{}{}
 	}
 
 	if len(roots) == 0 {
 		return "", false, nil
 	}
 
-	if entry, ok := pharLookup(entries, "composer.json"); ok {
-		content, err := pharContent(entry, "composer.json", pathToArchive)
-
-		return content, err == nil, err
+	if entry, ok := pharLookup(entries, "composer.json"); ok && !entry.isDir {
+		return string(entry.content), true, nil
 	}
 
 	names := make([]string, 0, len(roots))
@@ -88,24 +86,12 @@ func TarGetComposerJSON(pathToArchive string) (content string, ok bool, err erro
 
 	slices.Sort(names)
 
-	var topLevelPaths []string
-
-	for _, name := range names {
-		if roots[name] {
-			topLevelPaths = append(topLevelPaths, name)
-			if len(topLevelPaths) > 1 {
-				return "", false, multipleTopLevelDirsError(topLevelPaths)
-			}
-		}
+	if len(names) > 1 {
+		return "", false, multipleTopLevelEntriesError(names[:2])
 	}
 
-	if len(topLevelPaths) > 0 {
-		path := topLevelPaths[0] + "/composer.json"
-		if entry, ok := pharLookup(entries, path); ok {
-			content, err := pharContent(entry, path, pathToArchive)
-
-			return content, err == nil, err
-		}
+	if entry, ok := pharLookup(entries, names[0]+"/composer.json"); ok && !entry.isDir {
+		return string(entry.content), true, nil
 	}
 
 	return "", false, noComposerJSONError()
@@ -130,15 +116,6 @@ func pharLookup(entries map[string]*pharEntry, path string) (*pharEntry, bool) {
 	}
 
 	return nil, false
-}
-
-// pharContent is PharFileInfo::getContent.
-func pharContent(entry *pharEntry, path, archive string) (string, error) {
-	if entry.isDir {
-		return "", &UnexpectedValueError{Message: `phar error: Cannot retrieve contents, "` + path + `" in tar archive "` + archive + `" is a directory`}
-	}
-
-	return string(entry.content), nil
 }
 
 // readPharTar reads the entries of a possibly gzip or bzip2 compressed tar,

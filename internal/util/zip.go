@@ -52,7 +52,7 @@ func zipLocateFile(files []*zip.File, filename string) ([]byte, error) {
 
 		topLevelPaths = append(topLevelPaths, path)
 		if len(topLevelPaths) > 1 {
-			return multipleTopLevelDirsError(topLevelPaths)
+			return multipleTopLevelEntriesError(topLevelPaths)
 		}
 
 		return nil

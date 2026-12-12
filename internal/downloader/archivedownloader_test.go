@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stubbedev/maestro/internal/archive"
 	"github.com/stubbedev/maestro/internal/archive/archivetest"
 	"github.com/stubbedev/maestro/internal/cache"
 	"github.com/stubbedev/maestro/internal/config"
@@ -364,6 +365,62 @@ func TestArchiveDownloader_InstallUnwrapsSingleDirNextToMetadataAndKeepsNestedFi
 				}
 			}
 		})
+	}
+}
+
+func TestArchiveDownloader_InstallRefusesSymlinkedDirectories(t *testing.T) {
+	for name, merge := range map[string]bool{"single top-level symlink": false, "nested symlink merged into existing dir": true} {
+		t.Run(name, func(t *testing.T) {
+			testDir := t.TempDir()
+			path := testDir + "/target"
+			outsideDir := testDir + "/outside"
+			if err := os.MkdirAll(outsideDir+"/sub", 0o777); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, outsideDir+"/sub/file", []byte("foo"), 0o644)
+			extracted := testDir + "/extracted"
+			if merge {
+				for _, dir := range []string{path + "/sub", extracted + "/pkg"} {
+					if err := os.MkdirAll(dir, 0o777); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := os.Symlink(outsideDir+"/sub", extracted+"/pkg/sub"); err != nil {
+					t.Skip("symlinks are not supported:", err)
+				}
+			} else {
+				if err := os.MkdirAll(extracted, 0o777); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(outsideDir, extracted+"/pkg"); err != nil {
+					t.Skip("symlinks are not supported:", err)
+				}
+			}
+
+			d := newArchiveForURLs(t)
+			err := d.moveIntoPlace(distPackage("https://example.org/foo.zip", "zip"), extracted, path, true)
+			if _, ok := errors.AsType[*util.RuntimeError](err); !ok {
+				t.Fatalf("expected a RuntimeException, got %v", err)
+			}
+			if php.IsLink(path) {
+				t.Error("the package dir is a symlink")
+			}
+			if !php.FileExists(outsideDir + "/sub/file") {
+				t.Error("the file outside of the package was moved")
+			}
+		})
+	}
+}
+
+// The store's extraction refuses a single top-level symlink as install()
+// does once extracted.
+func TestArchiveDownloader_TopLevelSymlinkExtractionError(t *testing.T) {
+	d := newArchiveForURLs(t)
+	p := distPackage("https://example.org/foo.zip", "zip")
+
+	_, err := d.extractionError(p, "foo.zip", t.TempDir(), &archive.Error{Err: archive.ErrTopLevelSymlink, Format: archive.Zip, Entry: "pkg", Reason: "the archive's only top-level entry is a symlink"})
+	if _, ok := errors.AsType[*util.RuntimeError](err); !ok || err.Error() != "Installing "+p.String()+" failed as its archive contains a single top-level symlink instead of a directory, invalid package." {
+		t.Fatalf("got %v", err)
 	}
 }
 

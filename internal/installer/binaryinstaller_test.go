@@ -139,6 +139,51 @@ func TestBinaryInstaller_InstallBinaryRejectsSymlinkEscapingPackageDir(t *testin
 	}
 }
 
+func TestBinaryInstaller_InstallBinaryDoesNotChmodFilesOfSymlinkedPackage(t *testing.T) {
+	for name, tc := range map[string]struct {
+		bin, contents string
+		expectWarning bool
+	}{
+		"shell script": {"script.sh", "#!/bin/sh\necho foo\n", true},
+		"php script":   {"script.php", "#!/usr/bin/env php\n<?php echo 'foo';\n", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rootDir, vendorDir, binDir := binaryFixture(t)
+			sourceDir := rootDir + "/source"
+			mustMkdir(t, sourceDir)
+			if err := os.WriteFile(sourceDir+"/"+tc.bin, []byte(tc.contents), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(sourceDir+"/"+tc.bin, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			before, _ := os.Stat(sourceDir + "/" + tc.bin)
+
+			mustMkdir(t, vendorDir+"/foo")
+			installPath := vendorDir + "/foo/bar"
+			if err := os.Symlink(sourceDir, installPath); err != nil {
+				t.Skip("Symbolic links are not supported on this platform")
+			}
+
+			out := newBufferIO(t)
+			installer := NewBinaryInstaller(out, binDir, "auto", util.NewFilesystem(nil), pkg.NullString{})
+			if err := installer.InstallBinaries(binPackage(tc.bin), installPath, true); err != nil {
+				t.Fatal(err)
+			}
+
+			if !php.FileExists(binDir + "/" + tc.bin) {
+				t.Error("no bin proxy")
+			}
+			if after, _ := os.Stat(sourceDir + "/" + tc.bin); after.Mode() != before.Mode() {
+				t.Errorf("mode changed from %v to %v", before.Mode(), after.Mode())
+			}
+			if warned := strings.Contains(out.Output(), "is not executable"); warned != tc.expectWarning {
+				t.Errorf("warning %v, want %v: %q", warned, tc.expectWarning, out.Output())
+			}
+		})
+	}
+}
+
 func TestBinaryInstaller_InstallBinaryRejectsTraversingBinPath(t *testing.T) {
 	rootDir, vendorDir, binDir := binaryFixture(t)
 

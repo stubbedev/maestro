@@ -98,7 +98,7 @@ func IsDirEmpty(dir string) (bool, error) {
 
 // EmptyDirectory ports Filesystem::emptyDirectory.
 func (fs *Filesystem) EmptyDirectory(dir string, ensureDirectoryExists bool) error {
-	if isLink(dir) && php.FileExists(dir) {
+	if php.IsLink(dir) && php.FileExists(dir) {
 		if err := Unlink(dir); err != nil {
 			return err
 		}
@@ -233,12 +233,12 @@ func RemoveEdgeCases(directory string) (result, done bool, err error) {
 // succeeded.
 func removeEdgeCases(directory string) (result, done bool, err error) {
 	dirOK := php.IsDir(directory)
-	link := isLink(directory)
+	link := php.IsLink(directory)
 
 	// isSymlinkedDirectory, then unlinkSymlinkedDirectory.
 	if dirOK {
 		resolved := resolveSymlinkedDirectorySymlink(directory, true)
-		if resolved == directory && link || resolved != directory && isLink(resolved) {
+		if resolved == directory && link || resolved != directory && php.IsLink(resolved) {
 			if err := Unlink(resolved); err != nil {
 				return false, true, err
 			}
@@ -373,7 +373,7 @@ func EnsureDirectoryExists(directory string) error {
 		return &RuntimeError{Message: directory + " exists and is not a directory."}
 	}
 
-	if isLink(directory) {
+	if php.IsLink(directory) {
 		if fn, err := unlinkImplementation(directory); err != nil {
 			return &RuntimeError{Message: "Could not delete symbolic link " + directory + ": " + phpWarning(fn, directory, err)}
 		}
@@ -445,7 +445,7 @@ func retryDelete(path string, remove func(string) (string, error)) error {
 // unlinkImplementation removes a symlink or file; directory symlinks on
 // Windows need rmdir instead of unlink. It returns the PHP function used.
 func unlinkImplementation(path string) (string, error) {
-	if IsWindows() && php.IsDir(path) && isLink(path) {
+	if IsWindows() && php.IsDir(path) && php.IsLink(path) {
 		return "rmdir", rmdirPath(path)
 	}
 
@@ -982,7 +982,7 @@ func IsSymlinkedDirectory(directory string) bool {
 		return false
 	}
 
-	return isLink(resolveSymlinkedDirectorySymlink(directory, true))
+	return php.IsLink(resolveSymlinkedDirectorySymlink(directory, true))
 }
 
 // resolveSymlinkedDirectorySymlink strips trailing slashes from a directory
@@ -1039,7 +1039,7 @@ func replaceFile(path string, write func(handle *os.File) bool) bool {
 	}
 
 	// write through symlinks instead of replacing them
-	if isLink(path) {
+	if php.IsLink(path) {
 		real, ok := php.Realpath(path)
 		if !ok {
 			return false
