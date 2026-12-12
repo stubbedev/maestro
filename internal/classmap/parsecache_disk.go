@@ -227,7 +227,7 @@ func (c *ParseCache) Save() {
 	if len(d.entries) > diskCacheMaxEntries {
 		keep = func(key contentKey) bool { _, ok := d.used[key]; return ok }
 	}
-	err := fsstate.WriteAtomicFunc(d.path, func(f io.Writer) error {
+	err := fsstate.WriteAtomicFunc(d.path, func(f *os.File) error {
 		w := bufio.NewWriterSize(f, 1<<16)
 		_, _ = w.WriteString(d.header)
 		var buf [binary.MaxVarintLen64]byte

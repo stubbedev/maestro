@@ -6,7 +6,6 @@ package fsstate
 
 import (
 	"errors"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -30,22 +29,22 @@ func IsTemp(name string) bool { return strings.HasPrefix(name, TempPrefix) }
 
 // WriteAtomic replaces the file at path with data (see WriteAtomicFunc).
 func WriteAtomic(path string, data []byte) error {
-	return WriteAtomicFunc(path, func(w io.Writer) error {
-		_, err := w.Write(data)
+	return WriteAtomicFunc(path, func(f *os.File) error {
+		_, err := f.Write(data)
 
 		return err
 	})
 }
 
-// WriteAtomicFunc replaces the file at path with what write writes,
-// atomically: a reader sees the old file or the new one, never part of
-// either. It writes a temporary file (TempPrefix) in path's directory,
+// WriteAtomicFunc replaces the file at path with what write writes to the
+// temporary file it is given, atomically: a reader sees the old file or
+// the new one, never part of either. It writes a temporary file (TempPrefix) in path's directory,
 // creating the directory as needed (0777 less the umask), and renames it
 // over path. The file is created 0666 less the umask, as os.WriteFile and
 // Composer's Cache::write leave theirs, so a cache shared between users
 // stays readable. On failure path is left as it was and the temporary
 // file is removed.
-func WriteAtomicFunc(path string, write func(w io.Writer) error) error {
+func WriteAtomicFunc(path string, write func(f *os.File) error) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o777); err != nil {
 		return err
