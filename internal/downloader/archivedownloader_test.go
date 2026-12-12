@@ -876,7 +876,9 @@ func TestZipDownloader_TruncatedDownloadIsRetried(t *testing.T) {
 		return true
 	}}
 
-	d, err := NewZipDownloader(Deps{IO: bufferIO(t, int(mio.Normal)), Config: getConfig(t, "vendor-dir", t.TempDir()+"/vendor"), HTTPDownloader: h, Cache: cache, Process: asyncProcess()})
+	out := bufferIO(t, console.VerbosityNormal)
+
+	d, err := NewZipDownloader(Deps{IO: out, Config: getConfig(t, "vendor-dir", t.TempDir()+"/vendor"), HTTPDownloader: h, Cache: cache, Process: asyncProcess()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -896,6 +898,11 @@ func TestZipDownloader_TruncatedDownloadIsRetried(t *testing.T) {
 	}
 	if copies != 1 {
 		t.Fatalf("%d cache writes, want 1", copies)
+	}
+
+	want := regexp.MustCompile(`^  - Downloading test/pkg \(1\.0\.0\)\n    <warning>The downloaded archive for test/pkg is truncated or corrupt, [^\n]*, retrying</warning>\n  - Downloading test/pkg \(1\.0\.0\)\n$`)
+	if got := php.NormalizeEOL(out.Output()); !want.MatchString(got) {
+		t.Fatalf("output %q, want %s", got, want)
 	}
 }
 
