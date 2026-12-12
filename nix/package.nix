@@ -42,7 +42,7 @@
         # Hash of the go.mod/go.sum module set. .github/workflows/flake.yml
         # recomputes it on every dependency change; `just nix-vendor-hash` does it
         # locally.
-        vendorHash = "sha256-enohUJSenNX8lWsg5UaqMF4SvU2w8rFq+NSy07/E7t8=";
+        vendorHash = "sha256-Z72BpjOc0ZCize02pLf0S9O0aI0uoGDYiTC6zkvl+yk=";
 
         subPackages = ["cmd/maestro"];
 

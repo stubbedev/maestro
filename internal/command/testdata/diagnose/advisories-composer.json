@@ -1,0 +1,20 @@
+{
+    "advisories": {
+        "composer/composer": [
+            {
+                "advisoryId": "PKSA-diag-0001",
+                "packageName": "composer/composer",
+                "remoteId": "GHSA-test-diag-0001",
+                "title": "Test advisory affecting every Composer release",
+                "link": "https://example.com/advisory",
+                "cve": "CVE-2026-0001",
+                "affectedVersions": ">=1.0.0",
+                "source": "GitHub",
+                "reportedAt": "2026-01-01 00:00:00",
+                "composerRepository": "https://packagist.org",
+                "severity": "high",
+                "sources": [{"name": "GitHub", "remoteId": "GHSA-test-diag-0001"}]
+            }
+        ]
+    }
+}
