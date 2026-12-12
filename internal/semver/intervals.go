@@ -34,6 +34,11 @@ var intervalsCache = struct {
 	m map[string]IntervalSet
 }{m: map[string]IntervalSet{}}
 
+var compactedCache = struct {
+	sync.RWMutex
+	m map[string]ConstraintInterface
+}{m: map[string]ConstraintInterface{}}
+
 // opSortOrder ports Intervals::$opSortOrder.
 func opSortOrder(op Op) int {
 	switch op {
@@ -48,12 +53,17 @@ func opSortOrder(op Op) int {
 	}
 }
 
-// Clear ports Intervals::clear(): it clears the memoization cache.
+// Clear ports Intervals::clear(): it clears the memoization caches.
 func (intervals) Clear() {
 	c := &intervalsCache
 	c.Lock()
 	c.m = map[string]IntervalSet{}
 	c.Unlock()
+
+	cc := &compactedCache
+	cc.Lock()
+	cc.m = map[string]ConstraintInterface{}
+	cc.Unlock()
 }
 
 // IsSubsetOf ports Intervals::isSubsetOf(): whether candidate is a subset
@@ -141,13 +151,39 @@ func (intervals) HaveIntersections(a, b ConstraintInterface) bool {
 // When merging MultiConstraints together they can get very large, this
 // compacts it by looking at the real intervals covered by all the
 // constraints and then creates a new constraint containing only the
-// smallest amount of rules to match the same intervals.
+// smallest amount of rules to match the same intervals. The result is
+// memoized by the constraint's string form.
 func (intervals) CompactConstraint(constraint ConstraintInterface) ConstraintInterface {
 	multi, ok := constraint.(*MultiConstraint)
 	if !ok {
 		return constraint
 	}
 
+	var buf [256]byte
+	key := multi.appendString(buf[:0])
+	c := &compactedCache
+	c.RLock()
+	compacted, ok := c.m[string(key)]
+	c.RUnlock()
+	if ok {
+		return compacted
+	}
+
+	compacted = doCompactConstraint(multi)
+	c.Lock()
+	if cached, ok := c.m[string(key)]; ok {
+		// Another goroutine got there first; PHP would have kept that one.
+		compacted = cached
+	} else {
+		c.m[string(key)] = compacted
+	}
+	c.Unlock()
+
+	return compacted
+}
+
+// doCompactConstraint ports Intervals::doCompactConstraint().
+func doCompactConstraint(multi *MultiConstraint) ConstraintInterface {
 	intervals := generateIntervals(multi, false)
 	var constraints []ConstraintInterface
 	hasNumericMatchAll := false
@@ -157,16 +193,22 @@ func (intervals) CompactConstraint(constraint ConstraintInterface) ConstraintInt
 		constraints = append(constraints, intervals.Numeric[0].start)
 		hasNumericMatchAll = true
 	} else {
+		numeric := intervals.Numeric
+		count := len(numeric)
+		// A bare != N matches all dev-* versions, so if the numeric part is the whole line minus some points,
+		// only compact it into unbounded != constraints when the branches already match all dev versions
+		skipNotEqual := !intervals.Branches.Exclude && wholeLineMinusPoints(numeric)
+
 		var unEqualConstraints []ConstraintInterface
-		for i, count := 0, len(intervals.Numeric); i < count; i++ {
-			interval := intervals.Numeric[i]
+		for i := range count {
+			interval := numeric[i]
 
 			// if current interval ends with < N and next interval begins with > N we can swap this out for != N
 			// but this needs to happen as a conjunctive expression together with the start of the current interval
 			// and end of next interval, so [>=M, <N] || [>N, <P] => [>=M, !=N, <P] but M/P can be skipped if
 			// they are zero/+inf
-			if interval.end.operator == OpLT && i+1 < count {
-				nextInterval := intervals.Numeric[i+1]
+			if !skipNotEqual && interval.end.operator == OpLT && i+1 < count {
+				nextInterval := numeric[i+1]
 				if interval.end.version == nextInterval.start.version && nextInterval.start.operator == OpGT {
 					// only add a start if we didn't already do so, can be skipped if we're looking at second
 					// interval in [>=M, <N] || [>N, <P] || [>P, <Q] where unEqualConstraints currently contains
@@ -271,6 +313,24 @@ func (intervals) CompactConstraint(constraint ConstraintInterface) ConstraintInt
 	}
 
 	return NewMatchNoneConstraint()
+}
+
+// wholeLineMinusPoints is whether numeric runs from zero to +inf with
+// gaps of single points only (< N followed by > N), the line minus those
+// points, which doCompactConstraint() would write as bare != N.
+func wholeLineMinusPoints(numeric []Interval) bool {
+	count := len(numeric)
+	if count < 2 || !numeric[0].start.sameString(intervalZero) || !numeric[count-1].end.sameString(intervalPositiveInfinity) {
+		return false
+	}
+	for i := range count - 1 {
+		end, next := numeric[i].end, numeric[i+1].start
+		if end.operator != OpLT || next.operator != OpGT || end.version != next.version {
+			return false
+		}
+	}
+
+	return true
 }
 
 // Get ports Intervals::get(): the numeric intervals and branch constraints
@@ -495,6 +555,11 @@ func generateSingleConstraintIntervals(constraint *Constraint) IntervalSet {
 	case OpGT, OpGE:
 		return IntervalSet{Numeric: []Interval{NewInterval(constraint, intervalPositiveInfinity)}, Branches: NoDev()}
 	case OpLT, OpLE:
+		// filter out the invalid interval >= 0.0.0.0-dev - < 0.0.0.0-dev
+		if op == OpLT && constraint.version == zeroVersion {
+			return IntervalSet{Branches: NoDev()}
+		}
+
 		return IntervalSet{Numeric: []Interval{NewInterval(intervalZero, constraint)}, Branches: NoDev()}
 	case OpNE:
 		// convert !=x to intervals of 0 - <x && >x - +inf + dev*

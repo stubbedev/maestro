@@ -694,12 +694,11 @@ func matchSimpleDevChars(s string) bool {
 	return end > 0 && atDollar(s, end)
 }
 
-// matchDashModifier matches `-` + $modifierRegex + `$` (case-sensitive,
-// unanchored).
+// matchDashModifier matches `-` + $modifierRegex + `$` (/i, unanchored).
 func matchDashModifier(s string) bool {
 	var c modCaps
 	for i := range len(s) {
-		if s[i] == '-' && matchModifier(s, i+1, false, &c, dollar(s)) {
+		if s[i] == '-' && matchModifier(s, i+1, true, &c, dollar(s)) {
 			return true
 		}
 	}

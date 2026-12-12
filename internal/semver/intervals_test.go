@@ -38,6 +38,31 @@ func TestIntervals_CompactConstraint(t *testing.T) {
 	}
 }
 
+func TestIntervals_CompactConstraintKeepsMatchedSet(t *testing.T) {
+	dev := mustConstraint(t, "==", "dev-foo")
+	for _, tc := range provider(t, "IntervalsTest::compactDevSafetyProvider") {
+		var parts []ConstraintInterface
+		for _, part := range tc.args[0].(*phpArray).strings() {
+			parts = append(parts, mustParse(t, part))
+		}
+		constraint, err := NewMultiConstraint(parts, tc.args[1].(bool))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		compacted := Intervals.CompactConstraint(constraint)
+		if constraint.Matches(dev) != compacted.Matches(dev) {
+			t.Errorf("%s: %s matches dev-foo differently from %s", tc.name, compacted, constraint)
+		}
+		if !Intervals.IsSubsetOf(compacted, constraint) {
+			t.Errorf("%s: %s is not a subset of %s", tc.name, compacted, constraint)
+		}
+		if !Intervals.IsSubsetOf(constraint, compacted) {
+			t.Errorf("%s: %s is not a subset of %s", tc.name, constraint, compacted)
+		}
+	}
+}
+
 // intervalSetString renders an interval set the way the PHP test compares
 // it: the string forms of the interval ends, and the branch names with
 // their array keys.

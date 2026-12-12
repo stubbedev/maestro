@@ -34,6 +34,14 @@ func TestVersionParser_ParseNumericAliasPrefix(t *testing.T) {
 	}
 }
 
+func TestVersionParser_IsValid(t *testing.T) {
+	for _, tc := range provider(t, "VersionParserTest::isValidVersions") {
+		if got := (VersionParser{}).IsValid(tc.args[0].(string)); got != tc.args[1].(bool) {
+			t.Errorf("%s: IsValid(%q) = %v, want %v", tc.name, tc.args[0], got, tc.args[1])
+		}
+	}
+}
+
 func TestVersionParser_NormalizeSucceeds(t *testing.T) {
 	for _, tc := range provider(t, "VersionParserTest::successfulNormalizedVersions") {
 		got, err := VersionParser{}.Normalize(tc.args[0].(string))

@@ -1,5 +1,5 @@
 // Differential tests against the goldens tools/oracle/semver/oracle.php
-// records by running the real composer/semver 3.4.4 over a generated
+// records by running the real composer/semver 3.6.0 over a generated
 // corpus.
 
 package semver
@@ -115,6 +115,9 @@ func TestOracle_Versions(t *testing.T) {
 	for _, row := range rows {
 		normalized, err := p.Normalize(row.V)
 		row.N.check(t, "Normalize("+strconv.Quote(row.V)+")", normalized, err)
+		if got := p.IsValid(row.V); got != (row.N.exception == nil) {
+			t.Errorf("IsValid(%q) = %v, want %v", row.V, got, row.N.exception == nil)
+		}
 
 		if got := p.NormalizeBranch(row.V); got != row.B {
 			t.Errorf("NormalizeBranch(%q) = %q, want %q", row.V, got, row.B)

@@ -1,4 +1,4 @@
-// Package semver ports composer/semver 3.4.4: version normalization and
+// Package semver ports composer/semver 3.6.0: version normalization and
 // constraint parsing (VersionParser), the constraint types, Intervals,
 // Comparator, Semver and CompilingMatcher, with every string form and
 // error message as PHP produces them. It also owns PHP's version_compare()

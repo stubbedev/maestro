@@ -197,6 +197,11 @@ func (c *MultiConstraint) UpperBound() Bound {
 
 // extractBounds ports extractBounds().
 func (c *MultiConstraint) extractBounds() {
+	// $this->isConjunctive() ? -1 : 1
+	higherUpper := 1
+	if c.conjunctive {
+		higherUpper = -1
+	}
 	for i, constraint := range c.constraints {
 		if i == 0 {
 			c.lower = constraint.LowerBound()
@@ -210,8 +215,14 @@ func (c *MultiConstraint) extractBounds() {
 			c.lower = lower
 		}
 
-		// $this->isConjunctive() ? '<' : '>'
-		if upper := constraint.UpperBound(); upper.compareTo(c.upper, !c.conjunctive) {
+		upper := constraint.UpperBound()
+		cmp := VersionCompare(upper.version, c.upper.version)
+		if cmp == 0 {
+			// same version: for upper bounds inclusive is higher (compareTo() assumes lower bounds)
+			if upper.isInclusive == !c.conjunctive {
+				c.upper = upper
+			}
+		} else if cmp == higherUpper {
 			c.upper = upper
 		}
 	}
