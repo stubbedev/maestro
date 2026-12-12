@@ -1,6 +1,9 @@
 package http
 
 import (
+	"bytes"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -68,5 +71,24 @@ func TestCaBundle_IniLocations(t *testing.T) {
 
 	if got := find(); got != capath {
 		t.Fatalf("SSL_CERT_DIR: got %s", got)
+	}
+}
+
+// TestCaBundle_FollowsComposer: the embedded bundle is the one the pinned
+// Composer release ships (docs/PORTING.md, "Following upstream"). It needs
+// .ref/composer (`ref-sync`).
+func TestCaBundle_FollowsComposer(t *testing.T) {
+	const ref = "../../../.ref/composer/vendor/composer/ca-bundle/res/cacert.pem"
+
+	want, err := os.ReadFile(ref)
+	if errors.Is(err, fs.ErrNotExist) {
+		t.Skip("no .ref/composer; run ref-sync")
+	}
+	if err != nil {
+		t.Fatalf("reading Composer's CA bundle: %v", err)
+	}
+
+	if !bytes.Equal(bundledCaCert, want) {
+		t.Errorf("res/cacert.pem differs from %s; copy it over", ref)
 	}
 }
