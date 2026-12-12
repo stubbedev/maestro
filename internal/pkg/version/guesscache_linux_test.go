@@ -128,7 +128,7 @@ func TestGuessCache_ChangesForceAGuess(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-		{"git environment", func(t *testing.T, _ string) { t.Setenv("GIT_CONFIG_COUNT", "0") }},
+		{"git environment", func(t *testing.T, _ string) { t.Setenv("GIT_CONFIG_PARAMETERS", "'core.abbrev'='12'") }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := guessRepo(t)
