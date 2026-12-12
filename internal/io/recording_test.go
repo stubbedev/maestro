@@ -1,6 +1,7 @@
 package io
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -81,6 +82,26 @@ func TestReadRecording_Malformed(t *testing.T) {
 	for n := range b {
 		if r, rest, err := ReadRecording(b[:n]); err == nil && len(rest) == 0 && r.Equal(recording) {
 			t.Fatalf("%d of %d bytes read as the recording", n, len(b))
+		}
+	}
+}
+
+// A recorded verbosity that is none of the IOInterface levels does not
+// read.
+func TestReadRecording_UndefinedVerbosity(t *testing.T) {
+	c := NewConsoleIO(&fakeInput{}, &fakeOutput{verbosity: console.VerbosityNormal}, &fakeHelperSet{})
+	rec := c.Record()
+	c.Write("message", true, Normal)
+	recording, _ := rec.Stop()
+	b := recording.AppendBinary(nil)
+	if b[3] != byte(Normal) {
+		t.Fatalf("byte 3 is %d, not the verbosity %d", b[3], Normal)
+	}
+	for _, v := range []byte{0, 3, 5, 17} {
+		b[3] = v
+		_, _, err := ReadRecording(b)
+		if want := fmt.Sprintf("malformed output recording: undefined verbosity %d", v); err == nil || err.Error() != want {
+			t.Errorf("verbosity %d: error %v, want %q", v, err, want)
 		}
 	}
 }

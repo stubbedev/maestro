@@ -17,9 +17,8 @@ import (
 
 // Options are ApplicationTester::run()'s $options; nil pointers are unset.
 type Options struct {
-	Interactive *bool
-	Decorated   *bool
-	// Verbosity is a console.Verbosity* level; 0 is unset.
+	Interactive             *bool
+	Decorated               *bool
 	Verbosity               console.Verbosity
 	CaptureStderrSeparately bool
 	// ComposerStyles gives the output Composer's additional styles

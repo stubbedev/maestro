@@ -507,6 +507,16 @@ func TestConsoleIO_WriteRawAndVerbosity(t *testing.T) {
 	}
 }
 
+func TestConsoleIO_WriteUndefinedVerbosityPanics(t *testing.T) {
+	io := NewConsoleIO(&fakeInput{}, &fakeOutput{verbosity: console.VerbosityDebug}, &fakeHelperSet{})
+	defer func() {
+		if r := recover(); r != "io: undefined verbosity 3" {
+			t.Errorf("recovered %v, want the undefined verbosity panic", r)
+		}
+	}()
+	io.Write("message", true, Verbosity(3))
+}
+
 func TestConsoleIO_Timestamps(t *testing.T) {
 	out := &fakeOutput{verbosity: console.VerbosityNormal}
 	io := NewConsoleIO(&fakeInput{}, out, &fakeHelperSet{})
