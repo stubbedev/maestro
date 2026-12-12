@@ -187,7 +187,7 @@ type projectOptions struct {
 	store *store.Store
 	// cacheDir is the files cache (default <root>/cache/files).
 	cacheDir  string
-	verbosity int
+	verbosity console.Verbosity
 	noCache   bool
 	readOnly  bool
 }
@@ -489,7 +489,7 @@ func TestArchiveDownloader_StoreSecondInstallMakesNoRequest(t *testing.T) {
 // installTwice installs a/b from srv in a first project, runs between,
 // then installs it in a second project sharing the store and files cache,
 // and returns the second project's output.
-func installTwice(t *testing.T, srv *distServer, verbosity int, between func(shared *store.Store, files string)) []string {
+func installTwice(t *testing.T, srv *distServer, verbosity console.Verbosity, between func(shared *store.Store, files string)) []string {
 	t.Helper()
 
 	shared := newStore(t)

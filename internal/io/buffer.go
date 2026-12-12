@@ -23,7 +23,7 @@ func (*BufferIO) PHPClass() string { return `Composer\IO\BufferIO` }
 // NewBufferIO mirrors new BufferIO($input, $verbosity, $formatter): input is
 // parsed as a StringInput and the IO is not interactive. A zero verbosity
 // is VERBOSITY_NORMAL; a nil formatter means an undecorated default one.
-func NewBufferIO(input string, verbosity int, formatter console.Formatter) (*BufferIO, error) {
+func NewBufferIO(input string, verbosity console.Verbosity, formatter console.Formatter) (*BufferIO, error) {
 	in, err := console.NewStringInput(input)
 	if err != nil {
 		return nil, err

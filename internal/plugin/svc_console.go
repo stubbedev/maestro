@@ -433,7 +433,7 @@ type outputMirror struct {
 }
 
 type outputState struct {
-	verbosity int
+	verbosity console.Verbosity
 	decorated bool
 }
 
@@ -494,7 +494,7 @@ func (m *outputMirror) MirrorSnapshot() (*php.Array, error) {
 // ApplyMirror implements rpc.Mirror: PHP set the verbosity or decoration.
 func (m *outputMirror) ApplyMirror(fields *php.Array) error {
 	if v, ok := fields.Get("verbosity"); ok {
-		m.out.SetVerbosity(php.ToNativeInt(v))
+		m.out.SetVerbosity(console.Verbosity(php.ToNativeInt(v)))
 	}
 	if v, ok := fields.Get("decorated"); ok {
 		m.out.SetDecorated(php.ToBool(v))
@@ -559,7 +559,7 @@ type phpOutput struct {
 	// The PHP output's verbosity and decoration as maestro last knew or
 	// set them: maestro reads them while it syncs state with PHP, where it
 	// cannot call PHP.
-	verbosity int
+	verbosity console.Verbosity
 	decorated bool
 }
 
@@ -581,7 +581,7 @@ func (r *Runtime) phpOutputFromValue(v *php.Array) (console.Output, error) {
 	}
 	verbosity, _ := v.Get("verbosity")
 	decorated, _ := v.Get("decorated")
-	out := &phpOutput{r: r, obj: o, verbosity: php.ToNativeInt(verbosity), decorated: php.ToBool(decorated)}
+	out := &phpOutput{r: r, obj: o, verbosity: console.Verbosity(php.ToNativeInt(verbosity)), decorated: php.ToBool(decorated)}
 	if errDesc, ok := v.GetArray("error"); ok {
 		errOut, err := r.phpOutputFromValue(errDesc)
 		if err != nil {
@@ -602,7 +602,7 @@ func (o *phpOutput) call(method string, params ...any) any {
 
 // Write implements console.Output. PHP's formatter knows Composer's tags,
 // not maestro's (ui.Foreign).
-func (o *phpOutput) Write(message string, newline bool, options int) {
+func (o *phpOutput) Write(message string, newline bool, options console.OutputOptions) {
 	if options&(console.OutputRaw|console.OutputPlain) == 0 {
 		message = ui.Foreign(message)
 	}
@@ -613,13 +613,13 @@ func (o *phpOutput) Write(message string, newline bool, options int) {
 func (o *phpOutput) Writeln(message string) { o.Write(message, true, console.OutputNormal) }
 
 // SetVerbosity implements console.Output.
-func (o *phpOutput) SetVerbosity(level int) {
+func (o *phpOutput) SetVerbosity(level console.Verbosity) {
 	o.verbosity = level
 	o.call("setVerbosity", int64(level))
 }
 
 // Verbosity implements console.Output.
-func (o *phpOutput) Verbosity() int { return o.verbosity }
+func (o *phpOutput) Verbosity() console.Verbosity { return o.verbosity }
 
 // IsQuiet implements console.Output.
 func (o *phpOutput) IsQuiet() bool { return o.Verbosity() == console.VerbosityQuiet }
@@ -670,7 +670,7 @@ func (r *Runtime) registerConsole() {
 		}
 		// PHP formatted and filtered the message: written as is, whatever
 		// the verbosity.
-		m.out.Write(a.str(1), a.boolean(2), console.OutputRaw|console.VerbosityQuiet)
+		m.out.Write(a.str(1), a.boolean(2), console.OutputRaw|console.VerbosityQuiet.Options())
 
 		return nil, nil
 	})

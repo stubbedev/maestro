@@ -292,7 +292,7 @@ func TestSymfonyStyle_MemoryConsumption(t *testing.T) {
 	in, _ := NewArrayInput(nil, nil)
 	io := NewSymfonyStyle(in, NewNullOutput())
 	for range 102 {
-		io.Write("teststr", true, VerbosityQuiet)
+		io.Write("teststr", true, VerbosityQuiet.Options())
 	}
 	// Symfony keeps two line breaks: 4 bytes on Windows ("\r\n").
 	limit := 2

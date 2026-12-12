@@ -565,7 +565,7 @@ type recordingOutput struct {
 	lines []string
 }
 
-func (o *recordingOutput) Write(message string, newline bool, options int) {
+func (o *recordingOutput) Write(message string, newline bool, options OutputOptions) {
 	if newline {
 		o.lines = append(o.lines, message)
 	}

@@ -69,7 +69,7 @@ func guessIn(t *testing.T, dir string, debug bool) *loader.VersionData {
 	t.Helper()
 	var out io.IO
 	if debug {
-		buffer, err := io.NewBufferIO("", int(console.VerbosityDebug), nil)
+		buffer, err := io.NewBufferIO("", console.VerbosityDebug, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

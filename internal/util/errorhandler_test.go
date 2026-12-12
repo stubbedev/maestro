@@ -21,7 +21,7 @@ func TestTriggerDeprecation(t *testing.T) {
 	const hidden = "More deprecation notices were hidden, run again with `-v` to show them."
 
 	for _, c := range []struct {
-		verbosity int
+		verbosity console.Verbosity
 		shown     []string
 		notShown  []string
 	}{

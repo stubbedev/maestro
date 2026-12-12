@@ -17,7 +17,7 @@ import (
 type testerOptions struct {
 	interactive             *bool
 	decorated               *bool
-	verbosity               int
+	verbosity               Verbosity
 	captureStderrSeparately bool
 }
 

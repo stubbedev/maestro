@@ -236,7 +236,7 @@ func (c *ConsoleIO) doWrite(messages []string, newline, stderr bool, verbosity V
 	}
 	c.record(recordedStep{kind: stepWrite, messages: messages, newline: newline, stderr: stderr, raw: raw, verbosity: verbosity})
 
-	options := sfVerbosity
+	options := sfVerbosity.Options()
 	if raw {
 		options |= console.OutputRaw
 	}

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/maestro/internal/config"
+	"github.com/stubbedev/maestro/internal/console"
 	"github.com/stubbedev/maestro/internal/downloader"
 	mio "github.com/stubbedev/maestro/internal/io"
 	"github.com/stubbedev/maestro/internal/php"
@@ -114,7 +115,7 @@ func assertComplete(t *testing.T, m *processmock.Mock) {
 	}
 }
 
-func bufferIO(t *testing.T, verbosity int) *mio.BufferIO {
+func bufferIO(t *testing.T, verbosity console.Verbosity) *mio.BufferIO {
 	t.Helper()
 
 	b, err := mio.NewBufferIO("", verbosity, nil)

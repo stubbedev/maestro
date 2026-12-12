@@ -22,7 +22,7 @@ const (
 // consoleVerbosity maps an IO verbosity to the console's
 // (ConsoleIO::$verbosityMap). An unknown level maps to 0, which the console
 // output treats as normal.
-func consoleVerbosity(v Verbosity) int {
+func consoleVerbosity(v Verbosity) console.Verbosity {
 	switch v {
 	case Quiet:
 		return console.VerbosityQuiet

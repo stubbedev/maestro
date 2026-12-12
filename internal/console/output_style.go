@@ -22,7 +22,7 @@ func (s *OutputStyle) NewLine(count int) {
 }
 
 // Write implements Output.
-func (s *OutputStyle) Write(message string, newline bool, options int) {
+func (s *OutputStyle) Write(message string, newline bool, options OutputOptions) {
 	s.output.Write(message, newline, options)
 }
 
@@ -30,10 +30,10 @@ func (s *OutputStyle) Write(message string, newline bool, options int) {
 func (s *OutputStyle) Writeln(message string) { s.output.Writeln(message) }
 
 // SetVerbosity implements Output.
-func (s *OutputStyle) SetVerbosity(level int) { s.output.SetVerbosity(level) }
+func (s *OutputStyle) SetVerbosity(level Verbosity) { s.output.SetVerbosity(level) }
 
 // Verbosity implements Output.
-func (s *OutputStyle) Verbosity() int { return s.output.Verbosity() }
+func (s *OutputStyle) Verbosity() Verbosity { return s.output.Verbosity() }
 
 // SetDecorated implements Output.
 func (s *OutputStyle) SetDecorated(decorated bool) { s.output.SetDecorated(decorated) }

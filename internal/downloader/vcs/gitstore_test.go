@@ -393,7 +393,7 @@ func TestGitDownloaderLogsStoreBypass(t *testing.T) {
 	cacheDir := filepath.Join(t.TempDir(), "vcs")
 	p := sourcePackage("1.0.0.0", "1.0.0", up.v1, "upstream.git")
 
-	for i, verbosity := range []int{console.VerbosityVeryVerbose, console.VerbosityDebug} {
+	for i, verbosity := range []console.Verbosity{console.VerbosityVeryVerbose, console.VerbosityDebug} {
 		t.Setenv("GIT_TEMPLATE_DIR", t.TempDir())
 
 		buffer := bufferIO(t, verbosity)

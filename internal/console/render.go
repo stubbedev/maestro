@@ -29,9 +29,9 @@ func (a *Application) RenderThrowable(err error, out Output) {
 	_, code, _ := throwableInfo(err)
 	d.Details = append(d.Details, "exit code "+strconv.Itoa(exitCodeOf(code)))
 
-	out.Write("", true, VerbosityQuiet)
+	out.Write("", true, VerbosityQuiet.Options())
 	for _, l := range d.Lines(ui.Options{Decorated: out.IsDecorated(), Verbose: out.Verbosity() >= VerbosityVerbose, Width: a.terminal.Width()}) {
-		out.Write(l, true, VerbosityQuiet|OutputRaw)
+		out.Write(l, true, VerbosityQuiet.Options()|OutputRaw)
 	}
 }
 

@@ -15,26 +15,44 @@ import (
 	"github.com/stubbedev/maestro/internal/php"
 )
 
-// Verbosity levels and output types (OutputInterface constants).
-const (
-	VerbosityQuiet       = 16
-	VerbosityNormal      = 32
-	VerbosityVerbose     = 64
-	VerbosityVeryVerbose = 128
-	VerbosityDebug       = 256
+// Verbosity is an OutputInterface verbosity level (VERBOSITY_*).
+type Verbosity int
 
-	OutputNormal = 1
-	OutputRaw    = 2
-	OutputPlain  = 4
+// Verbosity levels (OutputInterface::VERBOSITY_*).
+const (
+	VerbosityQuiet       Verbosity = 16
+	VerbosityNormal      Verbosity = 32
+	VerbosityVerbose     Verbosity = 64
+	VerbosityVeryVerbose Verbosity = 128
+	VerbosityDebug       Verbosity = 256
+
+	verbosityMask = VerbosityQuiet | VerbosityNormal | VerbosityVerbose | VerbosityVeryVerbose | VerbosityDebug
 )
+
+// OutputOptions is the options bitmask of Output.Write: an output type
+// (OUTPUT_*) combined with a verbosity level (see Verbosity.Options).
+type OutputOptions int
+
+// Output types (OutputInterface::OUTPUT_*).
+const (
+	OutputNormal OutputOptions = 1
+	OutputRaw    OutputOptions = 2
+	OutputPlain  OutputOptions = 4
+
+	outputTypeMask = OutputNormal | OutputRaw | OutputPlain
+)
+
+// Options returns v as Output.Write options, to be combined with an output
+// type.
+func (v Verbosity) Options() OutputOptions { return OutputOptions(v) }
 
 // Output is OutputInterface. Write and Writeln take one message; PHP's
 // iterable form is a loop over Write (see WriteMessages).
 type Output interface {
-	Write(message string, newline bool, options int)
+	Write(message string, newline bool, options OutputOptions)
 	Writeln(message string)
-	SetVerbosity(level int)
-	Verbosity() int
+	SetVerbosity(level Verbosity)
+	Verbosity() Verbosity
 	IsQuiet() bool
 	IsVerbose() bool
 	IsVeryVerbose() bool
@@ -53,7 +71,7 @@ type ConsoleOutputInterface interface {
 }
 
 // WriteMessages writes each message like PHP's write(array).
-func WriteMessages(out Output, messages []string, newline bool, options int) {
+func WriteMessages(out Output, messages []string, newline bool, options OutputOptions) {
 	for _, m := range messages {
 		out.Write(m, newline, options)
 	}
@@ -71,12 +89,12 @@ func ErrorOutputOf(out Output) Output {
 // BaseOutput is the abstract Output class. Concrete outputs embed it and
 // supply the doWrite function.
 type BaseOutput struct {
-	verbosity int
+	verbosity Verbosity
 	formatter Formatter
 	doWrite   func(message string, newline bool)
 }
 
-func (o *BaseOutput) init(verbosity int, decorated bool, formatter Formatter, doWrite func(string, bool)) {
+func (o *BaseOutput) init(verbosity Verbosity, decorated bool, formatter Formatter, doWrite func(string, bool)) {
 	if verbosity == 0 {
 		verbosity = VerbosityNormal
 	}
@@ -102,10 +120,10 @@ func (o *BaseOutput) SetDecorated(decorated bool) { o.formatter.SetDecorated(dec
 func (o *BaseOutput) IsDecorated() bool { return o.formatter.IsDecorated() }
 
 // SetVerbosity implements Output.
-func (o *BaseOutput) SetVerbosity(level int) { o.verbosity = level }
+func (o *BaseOutput) SetVerbosity(level Verbosity) { o.verbosity = level }
 
 // Verbosity implements Output.
-func (o *BaseOutput) Verbosity() int { return o.verbosity }
+func (o *BaseOutput) Verbosity() Verbosity { return o.verbosity }
 
 // IsQuiet implements Output.
 func (o *BaseOutput) IsQuiet() bool { return o.verbosity == VerbosityQuiet }
@@ -123,12 +141,12 @@ func (o *BaseOutput) IsDebug() bool { return o.verbosity >= VerbosityDebug }
 func (o *BaseOutput) Writeln(message string) { o.Write(message, true, OutputNormal) }
 
 // Write implements Output.
-func (o *BaseOutput) Write(message string, newline bool, options int) {
-	typ := (OutputNormal | OutputRaw | OutputPlain) & options
+func (o *BaseOutput) Write(message string, newline bool, options OutputOptions) {
+	typ := outputTypeMask & options
 	if typ == 0 {
 		typ = OutputNormal
 	}
-	verbosity := (VerbosityQuiet | VerbosityNormal | VerbosityVerbose | VerbosityVeryVerbose | VerbosityDebug) & options
+	verbosity := verbosityMask & Verbosity(options)
 	if verbosity == 0 {
 		verbosity = VerbosityNormal
 	}
@@ -156,7 +174,7 @@ type StreamOutput struct {
 
 // NewStreamOutput mirrors new StreamOutput($stream, $verbosity, $decorated,
 // $formatter). A nil decorated detects colour support from the stream.
-func NewStreamOutput(stream io.Writer, verbosity int, decorated *bool, formatter Formatter) *StreamOutput {
+func NewStreamOutput(stream io.Writer, verbosity Verbosity, decorated *bool, formatter Formatter) *StreamOutput {
 	o := &StreamOutput{stream: stream}
 	d := false
 	if decorated != nil {
@@ -268,12 +286,12 @@ type ConsoleOutput struct {
 
 // NewConsoleOutput mirrors new ConsoleOutput($verbosity, $decorated,
 // $formatter) on os.Stdout and os.Stderr.
-func NewConsoleOutput(verbosity int, decorated *bool, formatter Formatter) *ConsoleOutput {
+func NewConsoleOutput(verbosity Verbosity, decorated *bool, formatter Formatter) *ConsoleOutput {
 	return NewConsoleOutputStreams(os.Stdout, os.Stderr, verbosity, decorated, formatter)
 }
 
 // NewConsoleOutputStreams is NewConsoleOutput on explicit streams.
-func NewConsoleOutputStreams(stdout, stderr io.Writer, verbosity int, decorated *bool, formatter Formatter) *ConsoleOutput {
+func NewConsoleOutputStreams(stdout, stderr io.Writer, verbosity Verbosity, decorated *bool, formatter Formatter) *ConsoleOutput {
 	o := &ConsoleOutput{StreamOutput: NewStreamOutput(stdout, verbosity, decorated, formatter)}
 	if formatter == nil {
 		// for BC reasons, stdErr has it own Formatter only when user don't inject a specific formatter.
@@ -305,7 +323,7 @@ func (o *ConsoleOutput) SetFormatter(formatter Formatter) {
 }
 
 // SetVerbosity implements Output.
-func (o *ConsoleOutput) SetVerbosity(level int) {
+func (o *ConsoleOutput) SetVerbosity(level Verbosity) {
 	o.StreamOutput.SetVerbosity(level)
 	o.stderr.SetVerbosity(level)
 }
@@ -323,7 +341,7 @@ type BufferedOutput struct {
 }
 
 // NewBufferedOutput mirrors new BufferedOutput($verbosity, $decorated, $formatter).
-func NewBufferedOutput(verbosity int, decorated bool, formatter Formatter) *BufferedOutput {
+func NewBufferedOutput(verbosity Verbosity, decorated bool, formatter Formatter) *BufferedOutput {
 	o := &BufferedOutput{}
 	o.init(verbosity, decorated, formatter, o.write)
 
@@ -355,16 +373,16 @@ type NullOutput struct {
 func NewNullOutput() *NullOutput { return &NullOutput{} }
 
 // Write implements Output.
-func (*NullOutput) Write(string, bool, int) {}
+func (*NullOutput) Write(string, bool, OutputOptions) {}
 
 // Writeln implements Output.
 func (*NullOutput) Writeln(string) {}
 
 // SetVerbosity implements Output.
-func (*NullOutput) SetVerbosity(int) {}
+func (*NullOutput) SetVerbosity(Verbosity) {}
 
 // Verbosity implements Output.
-func (*NullOutput) Verbosity() int { return VerbosityQuiet }
+func (*NullOutput) Verbosity() Verbosity { return VerbosityQuiet }
 
 // IsQuiet implements Output.
 func (*NullOutput) IsQuiet() bool { return true }

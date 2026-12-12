@@ -40,26 +40,26 @@ func (f *fakeInput) IsInteractive() bool {
 type writeCall struct {
 	message string
 	newline bool
-	options int
+	options console.OutputOptions
 }
 
 // fakeOutput is the OutputInterface / ConsoleOutputInterface mock.
 type fakeOutput struct {
 	console.Output
-	verbosity int
+	verbosity console.Verbosity
 	decorated bool
 	errOut    console.Output
 	writes    []writeCall
 	verbCalls int
 }
 
-func (f *fakeOutput) Verbosity() int {
+func (f *fakeOutput) Verbosity() console.Verbosity {
 	f.verbCalls++
 
 	return f.verbosity
 }
 func (f *fakeOutput) IsDecorated() bool { return f.decorated }
-func (f *fakeOutput) Write(message string, newline bool, options int) {
+func (f *fakeOutput) Write(message string, newline bool, options console.OutputOptions) {
 	f.writes = append(f.writes, writeCall{message, newline, options})
 }
 
@@ -135,7 +135,7 @@ func TestConsoleIO_Write(t *testing.T) {
 	if out.verbCalls != 1 {
 		t.Errorf("getVerbosity called %d times", out.verbCalls)
 	}
-	want := []writeCall{{"some information about something", false, console.VerbosityNormal}}
+	want := []writeCall{{"some information about something", false, console.VerbosityNormal.Options()}}
 	if !reflect.DeepEqual(out.writes, want) {
 		t.Errorf("writes = %#v", out.writes)
 	}
@@ -149,7 +149,7 @@ func TestConsoleIO_WriteError(t *testing.T) {
 	if out.verbCalls != 1 || out.errCalls != 1 {
 		t.Errorf("getVerbosity %d, getErrorOutput %d calls", out.verbCalls, out.errCalls)
 	}
-	want := []writeCall{{"some information about something", false, console.VerbosityNormal}}
+	want := []writeCall{{"some information about something", false, console.VerbosityNormal.Options()}}
 	if !reflect.DeepEqual(out.writes, want) {
 		t.Errorf("writes = %#v", out.writes)
 	}
@@ -478,13 +478,13 @@ func TestConsoleIO_Log(t *testing.T) {
 	io.Log("custom", "c", nil)
 
 	want := []writeCall{
-		{`<error>e {"a":"b/ü"}</error>`, true, console.VerbosityNormal},
-		{"<warning>w</warning>", true, console.VerbosityNormal},
-		{"<info>n</info>", true, console.VerbosityVerbose},
-		{"<info>i</info>", true, console.VerbosityVeryVerbose},
-		{"d [1]", true, console.VerbosityDebug},
-		{"<error>em</error>", true, console.VerbosityNormal},
-		{"c", true, console.VerbosityDebug},
+		{`<error>e {"a":"b/ü"}</error>`, true, console.VerbosityNormal.Options()},
+		{"<warning>w</warning>", true, console.VerbosityNormal.Options()},
+		{"<info>n</info>", true, console.VerbosityVerbose.Options()},
+		{"<info>i</info>", true, console.VerbosityVeryVerbose.Options()},
+		{"d [1]", true, console.VerbosityDebug.Options()},
+		{"<error>em</error>", true, console.VerbosityNormal.Options()},
+		{"c", true, console.VerbosityDebug.Options()},
 	}
 	if !reflect.DeepEqual(out.writes, want) {
 		t.Errorf("writes = %#v", out.writes)
@@ -499,8 +499,8 @@ func TestConsoleIO_WriteRawAndVerbosity(t *testing.T) {
 	io.Write("quiet\x1B[0m", false, Quiet)
 
 	want := []writeCall{
-		{"<info>\x1Braw</info>", true, console.VerbosityNormal | console.OutputRaw},
-		{"quiet", false, console.VerbosityQuiet},
+		{"<info>\x1Braw</info>", true, console.VerbosityNormal.Options() | console.OutputRaw},
+		{"quiet", false, console.VerbosityQuiet.Options()},
 	}
 	if !reflect.DeepEqual(out.writes, want) {
 		t.Errorf("writes = %#v", out.writes)

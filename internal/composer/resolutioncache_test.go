@@ -76,7 +76,7 @@ type keyInstaller struct {
 	cio       *io.ConsoleIO
 }
 
-func newKeyInstaller(t *testing.T, lock string, cfg map[string]any, platformPHP string, verbosity int) keyInstaller {
+func newKeyInstaller(t *testing.T, lock string, cfg map[string]any, platformPHP string, verbosity console.Verbosity) keyInstaller {
 	t.Helper()
 	dir := t.TempDir()
 	lockPath := filepath.Join(dir, "composer.lock")
@@ -225,7 +225,7 @@ func TestResolutionEntry(t *testing.T) {
 // An update keeps its resolution at the default verbosity only below -v,
 // whose output times the resolution.
 func TestKeepResolution_Verbosity(t *testing.T) {
-	for verbosity, want := range map[int]bool{
+	for verbosity, want := range map[console.Verbosity]bool{
 		console.VerbosityQuiet:   true,
 		console.VerbosityNormal:  true,
 		console.VerbosityVerbose: false,

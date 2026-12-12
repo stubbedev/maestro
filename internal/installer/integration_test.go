@@ -399,7 +399,7 @@ func TestInstallationManager_NotifyInstallsAsyncForeignIO(t *testing.T) {
 // -vvv, where their requests are printed, they are sent as Composer sends
 // them, waited for at once.
 func TestInstallationManager_NotifyInstallsAsyncByVerbosity(t *testing.T) {
-	for _, verbosity := range []int{console.VerbosityNormal, console.VerbosityDebug} {
+	for _, verbosity := range []console.Verbosity{console.VerbosityNormal, console.VerbosityDebug} {
 		release := make(chan struct{})
 		var answered atomic.Int32
 		srv := httptest.NewServer(nethttp.HandlerFunc(func(nethttp.ResponseWriter, *nethttp.Request) {
