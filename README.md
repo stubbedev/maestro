@@ -107,6 +107,12 @@ and zsh. For zsh, add this to `~/.zshrc` after `compinit` (use
 eval "$(maestro completion zsh)"
 ```
 
+Or install it as a completion function:
+
+```sh
+composer completion zsh > "${fpath[1]}/_composer"
+```
+
 maestro calls `php` only where Composer itself runs PHP code for your
 project: scripts, plugins, platform detection and `exec`.
 

@@ -504,7 +504,12 @@ These change frozen behaviour on purpose; nothing else may.
     `_complete --shell=zsh` answers it as Symfony's
     `ZshCompletionOutput` does: one suggestion per line, an option
     followed by a tab and its description. Every command, option and
-    value bash completes, zsh completes. The completion commands name the
+    value bash completes, zsh completes. Unlike Symfony's script, maestro's
+    also works installed as `_composer` on `$fpath` (it completes on its
+    first, autoloaded call instead of only registering itself), and when
+    the `composer` on `PATH` is Composer itself, whose `_complete` refuses
+    zsh, it asks for the bash answers instead, so Composer's commands and
+    options still complete there, without descriptions. The completion commands name the
     supported shells (`_complete`'s `--shell` description, `completion`'s
     help and its unsupported-shell errors), so there they say "bash",
     "zsh" where Composer says "bash"; the tests and the end-to-end suite

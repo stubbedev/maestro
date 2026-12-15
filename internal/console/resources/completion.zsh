@@ -59,7 +59,9 @@ _sf_{{ COMMAND_NAME }}() {
     fi
 
     # Use eval to handle any environment variables and such
-    out=$(eval ${requestComp} 2>/dev/null)
+    if ! out=$(eval ${requestComp} 2>/dev/null); then
+        out=$(eval ${requestComp/-szsh/-sbash} 2>/dev/null) || return 1
+    fi
 
     while IFS='\n' read -r comp; do
         if [ -n "$comp" ]; then
@@ -79,4 +81,8 @@ _sf_{{ COMMAND_NAME }}() {
     return $?
 }
 
-compdef _sf_{{ COMMAND_NAME }} {{ COMMAND_NAME }}
+if [ "${funcstack[1]}" = "_{{ COMMAND_NAME }}" ]; then
+    _sf_{{ COMMAND_NAME }} "$@"
+else
+    compdef _sf_{{ COMMAND_NAME }} {{ COMMAND_NAME }}
+fi
