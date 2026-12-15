@@ -263,14 +263,9 @@ jobs:
       run:
         shell: bash
     steps:
-      # Defender scans every object and test binary the toolchain writes,
-      # which made the Go build several times slower than on Linux; the
-      # runner is thrown away after the job.
-      - name: Disable real-time scanning
-        shell: pwsh
-        run: Set-MpPreference -DisableRealtimeMonitoring $true
-
       - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/disable-realtime-scanning
 
       - uses: actions/setup-go@v7
         with:
