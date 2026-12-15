@@ -1,6 +1,8 @@
 // Ports src/Command/CompleteCommand.php, src/Command/DumpCompletionCommand.php,
-// src/Completion/Output/CompletionOutputInterface.php and
-// src/Completion/Output/BashCompletionOutput.php (symfony/console).
+// src/Completion/Output/CompletionOutputInterface.php,
+// src/Completion/Output/BashCompletionOutput.php and, from symfony/console
+// 6.2, src/Completion/Output/ZshCompletionOutput.php with
+// Resources/completion.zsh (docs/PORTING.md deviation 11).
 
 package console
 
@@ -20,9 +22,13 @@ import (
 //go:embed resources/completion.bash
 var completionBash string
 
+//go:embed resources/completion.zsh
+var completionZsh string
+
 // completionScripts mirrors the Resources/completion.* files.
 var completionScripts = []struct{ shell, script string }{
 	{"bash", completionBash},
+	{"zsh", completionZsh},
 }
 
 // CompletionOutput is CompletionOutputInterface: it renders suggestions in
@@ -36,14 +42,36 @@ type BashCompletionOutput struct{}
 
 // Write implements CompletionOutput.
 func (BashCompletionOutput) Write(suggestions *CompletionSuggestions, out Output) {
+	writeSuggestionLines(suggestions, out, func(*InputOption) string { return "" })
+}
+
+// ZshCompletionOutput renders one suggestion per line, an option followed
+// by a tab and its description, which _describe shows.
+type ZshCompletionOutput struct{}
+
+// Write implements CompletionOutput.
+func (ZshCompletionOutput) Write(suggestions *CompletionSuggestions, out Output) {
+	writeSuggestionLines(suggestions, out, func(option *InputOption) string {
+		if option.Description() == "" {
+			return ""
+		}
+
+		return "\t" + option.Description()
+	})
+}
+
+// writeSuggestionLines writes the values, then each option (and its
+// negation) followed by its suffix, one per line.
+func writeSuggestionLines(suggestions *CompletionSuggestions, out Output, optionSuffix func(*InputOption) string) {
 	values := make([]string, 0, len(suggestions.ValueSuggestions())+len(suggestions.OptionSuggestions()))
 	for _, v := range suggestions.ValueSuggestions() {
 		values = append(values, v.Value)
 	}
 	for _, option := range suggestions.OptionSuggestions() {
-		values = append(values, "--"+option.Name())
+		suffix := optionSuffix(option)
+		values = append(values, "--"+option.Name()+suffix)
 		if option.IsNegatable() {
-			values = append(values, "--no-"+option.Name())
+			values = append(values, "--no-"+option.Name()+suffix)
 		}
 	}
 	out.Writeln(strings.Join(values, "\n"))
@@ -66,14 +94,16 @@ type CompleteCommand struct {
 func (*CompleteCommand) PHPClass() string { return `Symfony\Component\Console\Command\CompleteCommand` }
 
 // NewCompleteCommand mirrors new CompleteCommand($completionOutputs): the
-// given outputs come first, bash is added unless overridden.
+// given outputs come first, bash and zsh are added unless overridden.
 func NewCompleteCommand(outputs ...ShellCompletionOutput) *CompleteCommand {
 	c := &CompleteCommand{Command: NewCommand("")}
 	c.SetImpl(c)
 
 	c.completionOutputs = append(c.completionOutputs, outputs...)
-	if c.completionOutput("bash") == nil {
-		c.completionOutputs = append(c.completionOutputs, ShellCompletionOutput{"bash", BashCompletionOutput{}})
+	for _, builtin := range []ShellCompletionOutput{{"bash", BashCompletionOutput{}}, {"zsh", ZshCompletionOutput{}}} {
+		if c.completionOutput(builtin.Shell) == nil {
+			c.completionOutputs = append(c.completionOutputs, builtin)
+		}
 	}
 
 	// $defaultName = '|_complete': the leading "|" hides the command.
@@ -340,7 +370,7 @@ func NewDumpCompletionCommand() *DumpCompletionCommand {
 	}
 
 	c.SetHelp(`The <info>%command.name%</> command dumps the shell completion script required
-to use shell autocompletion (currently only bash completion is supported).
+to use shell autocompletion (currently `+completionSupportPhrase(supportedShells())+`).
 
 <comment>Static installation
 -------------------</>
@@ -385,6 +415,36 @@ func supportedShells() []string {
 	}
 
 	return shells
+}
+
+// composerCompletionShells are the shells Composer's Symfony Console
+// completes; maestro adds zsh (docs/PORTING.md deviation 11).
+var composerCompletionShells = []string{"bash"}
+
+// completionSupportPhrase is the completion command's help phrase naming
+// the supported shells.
+func completionSupportPhrase(shells []string) string {
+	if len(shells) == 1 {
+		return "only " + shells[0] + " completion is supported"
+	}
+
+	return strings.Join(shells[:len(shells)-1], ", ") + " and " + shells[len(shells)-1] + " completion are supported"
+}
+
+// WithComposerCompletionShells replaces, in output describing the
+// completion commands, maestro's supported shells with Composer's, so the
+// rest can be compared with Composer's recorded output.
+func WithComposerCompletionShells(s string) string {
+	maestro, composer := supportedShells(), composerCompletionShells
+	replacements := []string{completionSupportPhrase(maestro), completionSupportPhrase(composer)}
+	for _, quote := range []string{`"`, `\"`} {
+		join := func(shells []string) string {
+			return quote + strings.Join(shells, quote+", "+quote) + quote
+		}
+		replacements = append(replacements, join(maestro), join(composer))
+	}
+
+	return strings.NewReplacer(replacements...).Replace(s)
 }
 
 // Execute implements Executor.

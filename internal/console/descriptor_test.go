@@ -225,7 +225,7 @@ func describeToString(t *testing.T, d Descriptor, object any, options Descriptor
 		t.Fatal(err)
 	}
 
-	return out.Fetch()
+	return WithComposerCompletionShells(out.Fetch())
 }
 
 func readFixture(t *testing.T, name string) string {
@@ -496,7 +496,7 @@ func TestOracle_Descriptor(t *testing.T) {
 		}
 		out := NewBufferedOutput(VerbosityNormal, c.Decorated, nil)
 		err := helper.Describe(out, factory(t), options)
-		got := out.Fetch()
+		got := WithComposerCompletionShells(out.Fetch())
 		name := c.Object + "." + c.Format + "/" + c.Options
 		if c.Decorated {
 			name += "/decorated"

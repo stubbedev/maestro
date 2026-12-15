@@ -99,6 +99,14 @@ ln -s "$(command -v maestro)" ~/.local/bin/composer
 
 `maestro self-update` keeps the binary current.
 
+Shell completion covers every command, maestro's own included, in bash
+and zsh. For zsh, add this to `~/.zshrc` after `compinit` (use
+`composer` instead of `maestro` if that is the name you run it by):
+
+```sh
+eval "$(maestro completion zsh)"
+```
+
 maestro calls `php` only where Composer itself runs PHP code for your
 project: scripts, plugins, platform detection and `exec`.
 
@@ -189,6 +197,8 @@ maestro's test suite goes well beyond the one it was ported from: close to
   each constraint's operator, and installs them in one update; a
   requirement whose latest release does not resolve with the others is
   raised to the latest release that does, or kept, with the reason.
+- `maestro completion zsh` adds zsh completion; Composer completes
+  bash only.
 
 [docs/PORTING.md](docs/PORTING.md#the-contract) defines the full contract
 and lists every

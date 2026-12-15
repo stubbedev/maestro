@@ -388,10 +388,10 @@ func TestOracle_ApplicationRun(t *testing.T) {
 		if code != c.Code {
 			t.Errorf("%s: exit code %d, want %d", name, code, c.Code)
 		}
-		if got := php.NormalizeEOL(stdout.String()); got != string(c.Stdout) {
+		if got := WithComposerCompletionShells(php.NormalizeEOL(stdout.String())); got != string(c.Stdout) {
 			t.Errorf("%s: stdout\nwant %q\ngot  %q", name, c.Stdout, got)
 		}
-		compareStderr(t, name, string(c.Stderr), php.NormalizeEOL(stderr.String()))
+		compareStderr(t, name, string(c.Stderr), WithComposerCompletionShells(php.NormalizeEOL(stderr.String())))
 		if got := os.Getenv("SHELL_VERBOSITY"); got != c.ShellVerbosity {
 			t.Errorf("%s: SHELL_VERBOSITY=%q, want %q", name, got, c.ShellVerbosity)
 		}

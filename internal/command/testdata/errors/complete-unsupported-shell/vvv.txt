@@ -5,7 +5,7 @@ Running 2.11.4 (2026-12-09 16:36:26) with PHP @PHP@ on @OS@
 In CompleteCommand.php line 84:
                                                                                
   [RuntimeException]                                                           
-  Shell completion is not supported for your shell: "zsh" (supported: "bash")  
+  Shell completion is not supported for your shell: "fish" (supported: "bash")  
   .                                                                            
                                                                                
 

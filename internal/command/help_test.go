@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/maestro/internal/command/commandtest"
 	"github.com/stubbedev/maestro/internal/composer"
+	"github.com/stubbedev/maestro/internal/console"
 	"github.com/stubbedev/maestro/internal/ui"
 )
 
@@ -20,7 +21,8 @@ func helpGolden(t *testing.T, golden string, args ...any) {
 }
 
 // runHelp runs args in an empty project, as help.sh runs Composer, and
-// returns the display and the golden.
+// returns the display, maestro's completion shells written as Composer's
+// (docs/PORTING.md deviation 11), and the golden.
 func runHelp(t *testing.T, golden string, args ...any) (got, want string) {
 	t.Helper()
 	data, err := os.ReadFile("testdata/" + golden)
@@ -35,7 +37,7 @@ func runHelp(t *testing.T, golden string, args ...any) (got, want string) {
 		t.Fatalf("run: %d %v", code, err)
 	}
 
-	return appTester.Display(true), string(data)
+	return console.WithComposerCompletionShells(appTester.Display(true)), string(data)
 }
 
 func compareHelp(t *testing.T, golden, got, want string) {

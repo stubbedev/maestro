@@ -57,12 +57,14 @@ var coverage = []entry{
 	cover(newCompleteCommand, Coverage{
 		Tests: []Proof{
 			Positive(Go(TestCompletionFunctional_Complete)),
+			Positive(Go(TestCompletion_ZshRaise)),
 			Positive(E2E("commands", "_complete", "-n", "-c2", "--shell=bash", "-icomposer", "-iwhy", "-i")),
 		},
 	}),
 	cover(console.NewDumpCompletionCommand, Coverage{
 		Tests: []Proof{
 			Positive(Go(TestCompletion_Dump)),
+			Positive(Go(TestCompletion_DumpZsh)),
 			Negative(Go(TestCompletion_DumpUnsupportedShell)),
 			Positive(E2E("commands", "completion", "bash")),
 		},

@@ -181,6 +181,32 @@ func TestBashCompletionOutput_ValuesOutput(t *testing.T) {
 	}
 }
 
+// ZshCompletionOutputTest: an option carries its description after a
+// tab, one without a description has none.
+func TestZshCompletionOutput_OptionsOutput(t *testing.T) {
+	suggestions := &CompletionSuggestions{}
+	suggestions.SuggestOptions(
+		MustOption("option1", "o", OptionValueNone, "First Option", nil),
+		MustOption("negatable", "", OptionValueNegatable, "Can be negative", nil),
+		MustOption("plain", "", OptionValueNone, "", nil),
+	)
+	var buf bytes.Buffer
+	ZshCompletionOutput{}.Write(suggestions, NewStreamOutput(&buf, VerbosityNormal, new(false), nil))
+	if want := "--option1\tFirst Option\n--negatable\tCan be negative\n--no-negatable\tCan be negative\n--plain" + php.EOL; buf.String() != want {
+		t.Errorf("got %q, want %q", buf.String(), want)
+	}
+}
+
+func TestZshCompletionOutput_ValuesOutput(t *testing.T) {
+	suggestions := &CompletionSuggestions{}
+	suggestions.SuggestStrings("Green", "Red", "Yellow")
+	var buf bytes.Buffer
+	ZshCompletionOutput{}.Write(suggestions, NewStreamOutput(&buf, VerbosityNormal, new(false), nil))
+	if want := "Green\nRed\nYellow" + php.EOL; buf.String() != want {
+		t.Errorf("got %q, want %q", buf.String(), want)
+	}
+}
+
 // commandCompletionTester ports src/Tester/CommandCompletionTester.php.
 type commandCompletionTester struct {
 	command Commander
@@ -214,7 +240,7 @@ func (ct commandCompletionTester) complete(input []string) []string {
 
 func TestDumpCompletionCommand_Complete(t *testing.T) {
 	got := commandCompletionTester{NewDumpCompletionCommand()}.complete([]string{""})
-	if !slices.Equal(got, []string{"bash"}) {
+	if !slices.Equal(got, []string{"bash", "zsh"}) {
 		t.Errorf("got %q", got)
 	}
 }
@@ -235,12 +261,21 @@ func TestDumpCompletionCommand_Execute(t *testing.T) {
 	}
 
 	tester = newCommandTester(cmd)
+	if _, err := tester.Execute([]Param{P("shell", "zsh")}, testerOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	zsh := tester.Display()
+	if !strings.HasPrefix(zsh, "#compdef ") || !strings.Contains(zsh, "_complete --no-interaction -szsh -S1.2.3 ") || strings.Contains(zsh, "{{") {
+		t.Errorf("zsh script:\n%s", zsh)
+	}
+
+	tester = newCommandTester(cmd)
 	t.Setenv("SHELL", "/bin/fish")
 	code, err := tester.Execute(nil, testerOptions{})
 	if err != nil || code != 2 {
 		t.Fatalf("code = %d, err = %v", code, err)
 	}
-	if want := "Detected shell \"fish\", which is not supported by Symfony shell completion (supported shells: \"bash\").\n"; tester.Display() != want {
+	if want := "Detected shell \"fish\", which is not supported by Symfony shell completion (supported shells: \"bash\").\n"; WithComposerCompletionShells(tester.Display()) != want {
 		t.Errorf("got %q", tester.Display())
 	}
 
@@ -249,7 +284,7 @@ func TestDumpCompletionCommand_Execute(t *testing.T) {
 	if code, _ := tester.Execute(nil, testerOptions{}); code != 2 {
 		t.Fatalf("code = %d", code)
 	}
-	if want := "Shell not detected, Symfony shell completion only supports \"bash\").\n"; tester.Display() != want {
+	if want := "Shell not detected, Symfony shell completion only supports \"bash\").\n"; WithComposerCompletionShells(tester.Display()) != want {
 		t.Errorf("got %q", tester.Display())
 	}
 }
@@ -317,7 +352,7 @@ func TestCompleteCommand_RequiredShellOption(t *testing.T) {
 
 func TestCompleteCommand_UnsupportedShellOption(t *testing.T) {
 	ct := setUpCompleteCommandTest(t)
-	expectErrorContaining(t, ct.execute([]Param{P("--shell", "unsupported")}), `Shell completion is not supported for your shell: "unsupported" (supported: "bash").`)
+	expectErrorContaining(t, ct.execute([]Param{P("--shell", "unsupported")}), `Shell completion is not supported for your shell: "unsupported" (supported: "bash", "zsh").`)
 }
 
 func TestCompleteCommand_AdditionalShellSupport(t *testing.T) {
@@ -403,6 +438,26 @@ func TestCompleteCommand_CompleteCommandInputDefinition(t *testing.T) {
 		if want := strings.Join(c.suggestions, "\n") + "\n"; ct.tester.Display() != want {
 			t.Errorf("%s: got %q, want %q", c.name, ct.tester.Display(), want)
 		}
+	}
+}
+
+// TestCompleteCommand_Zsh: zsh is a shell _complete answers, with the
+// options' descriptions after a tab.
+func TestCompleteCommand_Zsh(t *testing.T) {
+	ct := setUpCompleteCommandTest(t)
+	if err := ct.execute([]Param{P("--shell", "zsh"), P("--current", "2"), P("--input", []string{"bin/console", "hello", "-"})}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(ct.tester.Display(), "--quiet\tDo not output any message\n") {
+		t.Errorf("zsh option suggestions lack --quiet with its description:\n%s", ct.tester.Display())
+	}
+
+	ct = setUpCompleteCommandTest(t)
+	if err := ct.execute([]Param{P("--shell", "zsh"), P("--current", "2"), P("--input", []string{"bin/console", "hello"})}); err != nil {
+		t.Fatal(err)
+	}
+	if want := "Fabien\nRobin\nWouter\n"; ct.tester.Display() != want {
+		t.Errorf("got %q, want %q", ct.tester.Display(), want)
 	}
 }
 

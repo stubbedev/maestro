@@ -60,6 +60,9 @@
 //     (withoutOwnCommands; docs/PORTING.md deviation 10): `list
 //     --format=json` without them is decoded and encoded again, and
 //     everything else they show is compared with Composer's.
+//   - The shells completion supports, where list, help and completion's
+//     errors name them: maestro's (bash and zsh) are written as Composer's
+//     (console.WithComposerCompletionShells; docs/PORTING.md deviation 11).
 //   - The random APCu prefix in vendor/composer/autoload_real.php
 //     (dump-autoload --apcu without --apcu-prefix: bin2hex(random_bytes(10))).
 //   - Scenario-specific ones, each documented at its step (normalize):
@@ -101,6 +104,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/maestro/internal/command/commandtest"
+	"github.com/stubbedev/maestro/internal/console"
 	"github.com/stubbedev/maestro/internal/switches"
 	"github.com/stubbedev/maestro/internal/testutil"
 	"github.com/stubbedev/maestro/internal/upstream"
@@ -857,6 +861,7 @@ func normalizeOutput(s string) string {
 
 	s = testutil.NormalizeBanner(s)
 	s = withoutOwnCommands(s)
+	s = console.WithComposerCompletionShells(s)
 
 	return maestroVersion.ReplaceAllString(s, "")
 }

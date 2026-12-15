@@ -53,6 +53,7 @@ import (
 
 	"github.com/stubbedev/maestro/internal/command"
 	"github.com/stubbedev/maestro/internal/composer"
+	"github.com/stubbedev/maestro/internal/console"
 	"github.com/stubbedev/maestro/internal/php"
 	"github.com/stubbedev/maestro/internal/testutil"
 )
@@ -358,11 +359,12 @@ func runScenario(t *testing.T, dir, flag, serverURL string) result {
 
 	// The goldens record Composer on Linux, where PHP_EOL is "\n". stderr
 	// is compacted before its paths are replaced: an error box may wrap a
-	// path anywhere.
+	// path anywhere. maestro's completion shells are written as Composer's
+	// first (docs/PORTING.md deviation 11).
 	return result{
 		code:   code,
 		stdout: testutil.NormalizeOracle(php.NormalizeEOL(stdout.String()), oracle),
-		stderr: replacePaths(testutil.CompactMessage(stderr.String()), run, host),
+		stderr: replacePaths(testutil.CompactMessage(console.WithComposerCompletionShells(stderr.String())), run, host),
 		files:  files,
 	}
 }

@@ -495,6 +495,23 @@ These change frozen behaviour on purpose; nothing else may.
       run does not resolve, so its `held-back` and `kept` are always
       empty.
 
+11. **zsh completion.** Composer's Symfony Console (5.4) completes bash
+    only, and zsh's own `_composer` function knows a fixed list of
+    Composer's commands, so maestro's own (`raise`) and plugin and script
+    commands complete in neither. `completion zsh` dumps Symfony Console
+    6.2's zsh script (`internal/console/resources/completion.zsh`, which
+    passes the script version with `-S` as the bash script does), and
+    `_complete --shell=zsh` answers it as Symfony's
+    `ZshCompletionOutput` does: one suggestion per line, an option
+    followed by a tab and its description. Every command, option and
+    value bash completes, zsh completes. The completion commands name the
+    supported shells (`_complete`'s `--shell` description, `completion`'s
+    help and its unsupported-shell errors), so there they say "bash",
+    "zsh" where Composer says "bash"; the tests and the end-to-end suite
+    write maestro's shells as Composer's
+    (`console.WithComposerCompletionShells`) and compare the rest.
+    `completion bash` is Composer's script, byte for byte.
+
 ### maestro's own caches
 
 Besides Composer's caches, which it keeps exactly as Composer does,
