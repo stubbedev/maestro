@@ -463,6 +463,7 @@ func (f *Factory) createComposer(out io.IO, localConfig any, disablePlugins Disa
 
 					return data
 				})
+				f.prestartForPlugins(content)
 			}
 		}
 	}
@@ -626,6 +627,33 @@ func (f *Factory) createComposer(out io.IO, localConfig any, disablePlugins Disa
 	}
 
 	return partial, full, nil
+}
+
+// installedPluginTypes are the package types of plugins as installed.php
+// lists them.
+var installedPluginTypes = [...][]byte{
+	[]byte("'type' => '" + pkg.PluginType + "',"),
+	[]byte("'type' => '" + pkg.InstallerType + "',"),
+}
+
+// prestartForPlugins starts the script runtime (eventdispatcher.Prestarter)
+// when installed, the content of the project's installed.php, lists a
+// plugin, which the plugin manager then likely loads: PHP's start overlaps
+// the root package's and the local repository's loading (deliberate
+// deviation 3). A plugin the manager does not load in the end costs only
+// the start, as any prestart nothing needs.
+func (f *Factory) prestartForPlugins(installed []byte) {
+	p, ok := f.ScriptRuntime.(eventdispatcher.Prestarter)
+	if !ok {
+		return
+	}
+	for _, typ := range installedPluginTypes {
+		if bytes.Contains(installed, typ) {
+			p.Prestart()
+
+			return
+		}
+	}
 }
 
 // maxPreconnects bounds the repositories preconnectRepositories opens

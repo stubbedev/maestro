@@ -784,6 +784,7 @@ func (m *Manager) loadRepository(repo repository.RepositoryInterface, isGlobalRe
 		// sorting the packages and finding the required ones is wasted
 		return nil
 	}
+	m.r.Prestart()
 
 	weights := map[string]int{}
 	for _, p := range packages {

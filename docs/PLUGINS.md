@@ -424,11 +424,17 @@ pre and post events and, when it dumps the autoloader, the dump's;
 (case 2, directly or through a script it references with `@`), the child
 starts at once in the background (`Runtime.Prestart`) and goes through
 the handshake, so PHP's start overlaps maestro's work; case 2 then finds
-it waiting for `boot`. It starts in maestro's environment and working
+it waiting for `boot`. Plugins start it ahead the same way, for case 1:
+the Factory as it reads the project's `vendor/composer/installed.php`
+(plugins and scripts enabled) when that lists a package of a plugin type,
+so that PHP's start overlaps the root package's and the local
+repository's loading, and the plugin manager as it finds a plugin package
+in a repository it loads. It starts in maestro's environment and working
 directory of that moment, and what changes until `boot` reaches PHP in
 boot's sync block, as a change between any two messages does. A child
-that nothing needs in the end (the run failed before) is killed when
-maestro ends, having run only the shim's bootstrap.
+that nothing needs in the end (the run failed before, or no plugin was
+loaded) is killed when maestro ends, having run only the shim's
+bootstrap.
 
 **Which `php` binary.** The child uses the same binary that
 `internal/platform` uses for platform detection: one shared resolver in

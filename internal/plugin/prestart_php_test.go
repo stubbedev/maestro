@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/maestro/internal/php"
+	"github.com/stubbedev/maestro/internal/pkg"
 )
 
 // A prestarted child is the one Start boots, and what changed in between
@@ -96,5 +97,37 @@ func TestRuntime_PrestartWithoutPHP(t *testing.T) {
 	err := rt.Start(`plugin "a/b"`)
 	if err == nil || !strings.Contains(err.Error(), `plugin "a/b" requires PHP`) {
 		t.Errorf("Start = %v", err)
+	}
+}
+
+// The plugin manager starts PHP ahead as it finds a plugin package in a
+// repository it loads, before the package's checks (here the plugin API
+// version's) decide whether PHP runs it; a repository without one starts
+// nothing.
+func TestManager_LoadRepositoryPrestarts(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		plugin bool
+		want   bool
+	}{
+		{"plugin", true, true},
+		{"no plugin", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pt := setUpPluginInstallerTest(t)
+			pt.rt.opts.FindPHP = func() (string, bool) { return "", false }
+			p := pkg.NewCompletePackage("dummy/library", "1.0.0.0", "1.0.0")
+			if tc.plugin {
+				p = pt.packages[0].(*pkg.CompletePackage)
+				pt.configureRequires(p, php.ArrayOf("composer-plugin-api", "^1.0"))
+			}
+			pt.composerWith(p)
+			if err := pt.pm.LoadInstalledPlugins(); err != nil {
+				t.Fatal(err)
+			}
+			if got := pt.rt.pre != nil; got != tc.want {
+				t.Errorf("prestarted = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
