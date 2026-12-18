@@ -26,17 +26,23 @@ func pruneDir(t *testing.T, entries map[string]time.Duration) (string, func() []
 
 	return dir, func() []string {
 		t.Helper()
-		left, err := os.ReadDir(dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		names := make([]string, 0, len(left))
-		for _, e := range left {
-			names = append(names, e.Name())
-		}
 
-		return names
+		return entryNames(t, dir)
 	}
+}
+
+func entryNames(t *testing.T, dir string) []string {
+	t.Helper()
+	left, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := make([]string, 0, len(left))
+	for _, e := range left {
+		names = append(names, e.Name())
+	}
+
+	return names
 }
 
 // Entries past the age limit go, then the least recently modified beyond
@@ -76,5 +82,37 @@ func TestPrune_NoAgeLimit(t *testing.T) {
 	Prune(dir, 1, 0)
 	if got, want := left(), []string{"b"}; !slices.Equal(got, want) {
 		t.Errorf("past the bound: left %q, want %q", got, want)
+	}
+}
+
+func TestPruneDirs(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	for name, age := range map[string]time.Duration{
+		"old": 48 * time.Hour,
+		"a":   4 * time.Hour,
+		"b":   3 * time.Hour,
+		"c":   2 * time.Hour,
+		"d":   time.Hour,
+	} {
+		entry := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Join(entry, "nested"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(entry, "nested", "file"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(entry, now.Add(-age), now.Add(-age)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "stray"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	PruneDirs(dir, 2, 24*time.Hour)
+
+	if got, want := entryNames(t, dir), []string{"c", "d"}; !slices.Equal(got, want) {
+		t.Errorf("left %q, want %q", got, want)
 	}
 }

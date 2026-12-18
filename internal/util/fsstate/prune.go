@@ -22,11 +22,6 @@ func Prune(dir string, maxEntries int, maxAge time.Duration) {
 		return
 	}
 
-	type entry struct {
-		path  string
-		mtime time.Time
-	}
-
 	kept := make([]entry, 0, len(entries))
 	now := time.Now()
 
@@ -57,6 +52,52 @@ func Prune(dir string, maxEntries int, maxAge time.Duration) {
 		}
 	}
 
+	removeLeastRecent(kept, maxEntries)
+}
+
+// PruneDirs bounds dir, a directory of one cache's entries, each a
+// directory whose modification time its users renew on every use, as
+// Prune bounds a directory of files; a file in dir is no entry and goes.
+func PruneDirs(dir string, maxEntries int, maxAge time.Duration) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+
+	kept := make([]entry, 0, len(entries))
+	now := time.Now()
+
+	for _, e := range entries {
+		path := filepath.Join(dir, e.Name())
+		if !e.IsDir() {
+			_ = os.Remove(path)
+
+			continue
+		}
+
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+
+		if now.Sub(info.ModTime()) > maxAge {
+			_ = os.RemoveAll(path)
+
+			continue
+		}
+
+		kept = append(kept, entry{path, info.ModTime()})
+	}
+
+	removeLeastRecent(kept, maxEntries)
+}
+
+type entry struct {
+	path  string
+	mtime time.Time
+}
+
+func removeLeastRecent(kept []entry, maxEntries int) {
 	if len(kept) <= maxEntries {
 		return
 	}
@@ -64,6 +105,6 @@ func Prune(dir string, maxEntries int, maxAge time.Duration) {
 	slices.SortFunc(kept, func(a, b entry) int { return b.mtime.Compare(a.mtime) })
 
 	for _, e := range kept[maxEntries:] {
-		_ = os.Remove(e.path)
+		_ = os.RemoveAll(e.path)
 	}
 }

@@ -3,10 +3,12 @@ package platform
 import (
 	"context"
 	"errors"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -377,5 +379,50 @@ func BenchmarkParseSnapshot(b *testing.B) {
 		if _, err := ParseSnapshot("php", []byte(probe)); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+func TestSnapshot_OpcacheFileCacheSafe(t *testing.T) {
+	safe := map[string]string{
+		"opcache.enable":                        "1",
+		"opcache.enable_cli":                    "1",
+		"opcache.file_cache":                    "",
+		"opcache.validate_timestamps":           "1",
+		"opcache.file_cache_consistency_checks": "1",
+		"opcache.file_update_protection":        "2",
+	}
+	cases := map[string]struct {
+		changed map[string]string
+		removed []string
+		want    bool
+	}{
+		"defaults with the CLI on":   {want: true},
+		"opcache not loaded":         {removed: slices.Collect(maps.Keys(safe))},
+		"opcache off":                {changed: map[string]string{"opcache.enable": "0"}},
+		"CLI off":                    {changed: map[string]string{"opcache.enable_cli": "0"}},
+		"file cache of its own":      {changed: map[string]string{"opcache.file_cache": "/var/cache/opcache"}},
+		"timestamps not validated":   {changed: map[string]string{"opcache.validate_timestamps": "0"}},
+		"no consistency checks":      {changed: map[string]string{"opcache.file_cache_consistency_checks": "0"}},
+		"no update protection":       {changed: map[string]string{"opcache.file_update_protection": "0"}},
+		"consistency checks unknown": {removed: []string{"opcache.file_cache_consistency_checks"}},
+		"boolean words, any case":    {changed: map[string]string{"opcache.enable_cli": "On", "opcache.validate_timestamps": "TRUE"}, want: true},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			s := goldenSnapshot(t, "php84")
+			for setting, value := range safe {
+				s.ini.Set(setting, value)
+			}
+			for setting, value := range c.changed {
+				s.ini.Set(setting, value)
+			}
+			for _, setting := range c.removed {
+				s.ini.Delete(setting)
+			}
+
+			if got := s.OpcacheFileCacheSafe(); got != c.want {
+				t.Errorf("OpcacheFileCacheSafe() = %v, want %v", got, c.want)
+			}
+		})
 	}
 }

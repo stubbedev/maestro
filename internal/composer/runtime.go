@@ -188,11 +188,14 @@ func platformNotFound(err error) bool {
 
 // PlatformPHP returns the PHP the event dispatcher runs `@php` scripts with.
 func (r *Runtime) PlatformPHP() *eventdispatcher.PlatformPHP {
-	return &eventdispatcher.PlatformPHP{View: func() (*platform.Snapshot, error) {
-		view, _, err := r.ComposerView()
+	return &eventdispatcher.PlatformPHP{
+		View: func() (*platform.Snapshot, error) {
+			view, _, err := r.ComposerView()
 
-		return view, err
-	}}
+			return view, err
+		},
+		Probed: r.detector.Snapshot,
+	}
 }
 
 // Environment returns what the solver's problem messages read from the PHP

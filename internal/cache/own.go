@@ -24,6 +24,7 @@ const (
 	schemaMemoPath      = "schema/validated"
 	caBundlesPath       = "cacert"
 	osvPath             = "osv"
+	opcachePath         = "opcache"
 )
 
 // Own is one of maestro's own caches.
@@ -49,6 +50,7 @@ var owned = []Own{
 	{schemaMemoPath, "cache-dir"},
 	{caBundlesPath, "cache-dir"},
 	{osvPath, "cache-dir"},
+	{opcachePath, "cache-dir"},
 }
 
 // Owned returns maestro's own caches.
@@ -105,6 +107,10 @@ func SchemaMemo() string { return path(schemaMemoPath) }
 func CABundles() string { return path(caBundlesPath) }
 
 func OSV() string { return path(osvPath) }
+
+// Opcache is the directory of the opcache file caches of the php scripts
+// run with, one directory per project (eventdispatcher's script opcache).
+func Opcache() string { return path(opcachePath) }
 
 // ClearOwned removes maestro's own caches that clear-cache clears with the
 // cache directory setting with, all but the package store: the store is

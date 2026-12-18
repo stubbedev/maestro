@@ -81,6 +81,10 @@ type PHP interface {
 	// IniGet is ini_get($name) in Composer's process (after bin/composer's
 	// ini_set calls); "" for false.
 	IniGet(name string) (string, error)
+	// OpcacheFileCacheSafe is whether the php scripts start, as a fresh
+	// process loads it, can be given an opcache.file_cache
+	// (Snapshot.OpcacheFileCacheSafe of the probed php when Binary is it).
+	OpcacheFileCacheSafe() bool
 }
 
 // PlatformPHP is the PHP internal/platform detects: php on the PATH, with
@@ -90,6 +94,8 @@ type PlatformPHP struct {
 	// (Snapshot.ComposerView, taken at startup as bin/composer applies
 	// it).
 	View func() (*platform.Snapshot, error)
+	// Probed returns the platform as probed, before ComposerView.
+	Probed func() (*platform.Snapshot, error)
 }
 
 // NewPlatformPHP is a PlatformPHP probing php itself, once, on first
@@ -97,15 +103,18 @@ type PlatformPHP struct {
 func NewPlatformPHP() *PlatformPHP {
 	detector := platform.NewDetector()
 
-	return &PlatformPHP{View: sync.OnceValues(func() (*platform.Snapshot, error) {
-		s, err := detector.Snapshot()
-		if err != nil {
-			return nil, err
-		}
-		view, _ := s.ComposerView(os.LookupEnv)
+	return &PlatformPHP{
+		View: sync.OnceValues(func() (*platform.Snapshot, error) {
+			s, err := detector.Snapshot()
+			if err != nil {
+				return nil, err
+			}
+			view, _ := s.ComposerView(os.LookupEnv)
 
-		return view, nil
-	})}
+			return view, nil
+		}),
+		Probed: detector.Snapshot,
+	}
 }
 
 // Binary implements PHP: PhpExecutableFinder::find() gives the PHP_BINARY
@@ -147,4 +156,15 @@ func (p *PlatformPHP) IniGet(name string) (string, error) {
 	v, _ := view.IniGet(name)
 
 	return v, nil
+}
+
+// OpcacheFileCacheSafe implements PHP.
+func (p *PlatformPHP) OpcacheFileCacheSafe() bool {
+	binary, ok := p.Binary()
+	if !ok {
+		return false
+	}
+	probed, err := p.Probed()
+
+	return err == nil && probed.PHPBinary() == binary && probed.OpcacheFileCacheSafe()
 }

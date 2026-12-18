@@ -149,6 +149,10 @@ var ownFormats = []ownFormat{
 // hash of what they hold, so that no code can make one stale.
 var contentAddressed = []string{caBundlesPath}
 
+// validatedByPHP are the owned caches php writes and validates itself,
+// which no code of maestro's reads.
+var validatedByPHP = []string{opcachePath}
+
 // formatsFile records, for each version of each Format, the fingerprint of
 // the code it covers. It only grows: a version, once recorded, keeps its
 // fingerprint.
@@ -310,6 +314,9 @@ func TestOwnFormatsCover(t *testing.T) {
 	seen := map[string]string{}
 	covered := map[string]bool{}
 	for _, c := range contentAddressed {
+		covered[c] = true
+	}
+	for _, c := range validatedByPHP {
 		covered[c] = true
 	}
 	for _, f := range ownFormats {

@@ -32,7 +32,7 @@ const (
 	osvCacheMaxAge     = 30 * 24 * time.Hour
 )
 
-var osvFormat = fsstate.Format{Name: "osv", Version: 4}
+var osvFormat = fsstate.Format{Name: "osv", Version: 5}
 
 type OSV struct {
 	http     http.Getter

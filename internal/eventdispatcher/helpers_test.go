@@ -63,9 +63,11 @@ func createComposerInstance() *fakeComposer {
 }
 
 // fakePHP is the PHP the dispatcher considers itself running on.
-type fakePHP struct{}
+type fakePHP struct{ opcacheFileCacheSafe bool }
 
 func (fakePHP) Binary() (string, bool) { return "/usr/bin/php", true }
+
+func (f fakePHP) OpcacheFileCacheSafe() bool { return f.opcacheFileCacheSafe }
 
 func (fakePHP) IniGet(name string) (string, error) {
 	return map[string]string{"allow_url_fopen": "1", "disable_functions": "", "memory_limit": "1536M"}[name], nil

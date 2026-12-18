@@ -42,6 +42,7 @@ type EventDispatcher struct {
 	runtime              ScriptRuntime
 	php                  PHP
 	ensureComposerBinary func() error
+	scriptOpcacheRoot    string
 
 	listeners         map[string]map[int][]Listener
 	runScripts        bool
@@ -845,6 +846,10 @@ func (d *EventDispatcher) getPhpExecCommand() (string, error) {
 			return "", err
 		}
 		cmd.WriteString(" -d " + name + "=" + util.Escape(value))
+	}
+	if dir, ok := d.scriptOpcacheDir(); ok {
+		cmd.WriteString(" -d opcache.file_cache=")
+		cmd.WriteString(util.Escape(dir))
 	}
 
 	return cmd.String(), nil

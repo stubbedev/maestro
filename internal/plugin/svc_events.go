@@ -6,6 +6,7 @@
 package plugin
 
 import (
+	"github.com/stubbedev/maestro/internal/cache"
 	"github.com/stubbedev/maestro/internal/composer"
 	"github.com/stubbedev/maestro/internal/eventdispatcher"
 	"github.com/stubbedev/maestro/internal/php"
@@ -562,6 +563,7 @@ func (r *Runtime) registerNewDispatcher() {
 		if f := r.composerFactory; f != nil && f.Runtime != nil {
 			d.SetPHP(f.Runtime.PlatformPHP())
 		}
+		d.SetScriptOpcacheRoot(cache.Opcache())
 		d.SetScriptRuntime(r)
 		d.SetEnsureComposerBinary(r.EnsureComposerBinary)
 

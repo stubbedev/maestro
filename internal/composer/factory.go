@@ -487,6 +487,7 @@ func (f *Factory) createComposer(out io.IO, localConfig any, disablePlugins Disa
 	dispatcher := eventdispatcher.New(dispatcherComposer, out, process)
 	dispatcher.SetRunScripts(!disableScripts)
 	dispatcher.SetPHP(rt.PlatformPHP())
+	dispatcher.SetScriptOpcacheRoot(cache.Opcache())
 	if f.ScriptRuntime != nil {
 		dispatcher.SetScriptRuntime(f.ScriptRuntime)
 	}

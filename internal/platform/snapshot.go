@@ -473,6 +473,26 @@ func (s *Snapshot) IniBool(name string) bool {
 	return atoi(v) != 0
 }
 
+// OpcacheFileCacheSafe is whether this php, given an opcache.file_cache,
+// runs every script as it would without one: opcache is on for the CLI
+// and has no file cache of its own, revalidates a cached script against
+// its file's timestamp, never caches a file modified in the last seconds
+// (which a later change could leave with the same timestamp), and
+// checksums what it reads back, so that a file another php is still
+// writing is compiled again rather than used.
+func (s *Snapshot) OpcacheFileCacheSafe() bool {
+	if fileCache, _ := s.IniGet("opcache.file_cache"); fileCache != "" {
+		return false
+	}
+	protection, _ := s.IniGet("opcache.file_update_protection")
+
+	return s.IniBool("opcache.enable") &&
+		s.IniBool("opcache.enable_cli") &&
+		s.IniBool("opcache.validate_timestamps") &&
+		s.IniBool("opcache.file_cache_consistency_checks") &&
+		atoi(protection) > 0
+}
+
 // atoi is C's atoi (ZEND_STRTOL(str, NULL, 10) as zend_ini_parse_bool
 // uses it): leading white space, a sign and digits.
 func atoi(s string) int64 {
