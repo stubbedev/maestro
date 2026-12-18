@@ -78,15 +78,30 @@ func (failingManager) Execute(repository.InstalledRepositoryInterface, []operati
 	return errors.New("execute failed")
 }
 
+// noOpLock is a lock file that asks for no package.
+const noOpLock = `{"content-hash": "", "packages": [], "packages-dev": [], "aliases": [], "minimum-stability": "stable", "stability-flags": {}, "prefer-stable": false, "prefer-lowest": false, "platform": {}, "platform-dev": {}}`
+
 // runNoOpInstall installs from a lock file that asks for no operation,
 // with work started ahead.
 func runNoOpInstall(t *testing.T, failEvent string, failExecute bool) (*speculatingGenerator, *preparingRepo, error) {
+	t.Helper()
+	generator, localRepo, err := runLockInstall(t, noOpLock, nil, failEvent, failExecute)
+	if generator.started != 1 || localRepo.prepared != 1 {
+		t.Fatalf("started %d scans and %d writes ahead, want 1 each", generator.started, localRepo.prepared)
+	}
+
+	return generator, localRepo, err
+}
+
+// runLockInstall installs from lockData over the installed packages, with
+// work started ahead.
+func runLockInstall(t *testing.T, lockData string, installedPackages []pkg.PackageInterface, failEvent string, failExecute bool) (*speculatingGenerator, *preparingRepo, error) {
 	t.Helper()
 	t.Chdir(tempDir(t))
 	out := newBufferIO(t)
 	cfg := config.New(false, "")
 	repositoryManager := repository.NewRepositoryManager(out, cfg, nil, nil, nil)
-	installed, err := repository.NewInstalledArrayRepository(nil)
+	installed, err := repository.NewInstalledArrayRepository(installedPackages)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +111,6 @@ func runNoOpInstall(t *testing.T, failEvent string, failExecute bool) (*speculat
 	if failExecute {
 		im = failingManager{&installationManagerMock{}}
 	}
-	lockData := `{"content-hash": "", "packages": [], "packages-dev": [], "aliases": [], "minimum-stability": "stable", "stability-flags": {}, "prefer-stable": false, "prefer-lowest": false, "platform": {}, "platform-dev": {}}`
 	l, err := locker.New(out, &lockFileMock{lockData: &lockData}, im, "{}", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -118,9 +132,6 @@ func runNoOpInstall(t *testing.T, failEvent string, failExecute bool) (*speculat
 	}
 	installer.SetAuditConfig(advisory.AuditConfig{Audit: false})
 	_, err = installer.Run()
-	if generator.started != 1 || localRepo.prepared != 1 {
-		t.Fatalf("started %d scans and %d writes ahead, want 1 each\n%s", generator.started, localRepo.prepared, bufferOutput(out))
-	}
 
 	return generator, localRepo, err
 }
@@ -159,6 +170,38 @@ func TestInstaller_DoInstallKeepsScanForDump(t *testing.T) {
 	}
 	if generator.discarded != 0 || generator.taken != 1 {
 		t.Errorf("the scan started ahead was discarded %d and taken %d times, want taken once", generator.discarded, generator.taken)
+	}
+}
+
+// An install whose only operation marks an alias installed changes no
+// files: the dump takes the scan started ahead, while the write prepared
+// for no operation at all goes.
+func TestInstaller_DoInstallKeepsScanOverAliasMarking(t *testing.T) {
+	lock := `{"content-hash": "", "packages": [{"name": "b/b", "version": "dev-main", "type": "library"}], "packages-dev": [], "aliases": [{"package": "b/b", "version": "dev-main", "alias": "1.0.x-dev", "alias_normalized": "1.0.9999999.9999999-dev"}], "minimum-stability": "dev", "stability-flags": {}, "prefer-stable": false, "prefer-lowest": false, "platform": {}, "platform-dev": {}}`
+	installed := []pkg.PackageInterface{pkg.NewPackage("b/b", "dev-main", "dev-main")}
+
+	generator, localRepo, err := runLockInstall(t, lock, installed, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if generator.started != 1 || generator.discarded != 0 || generator.taken != 1 {
+		t.Errorf("the scan started ahead %d times was discarded %d and taken %d times, want started and taken once", generator.started, generator.discarded, generator.taken)
+	}
+	if localRepo.prepared != 0 {
+		t.Errorf("a write was prepared %d times for an install with an operation", localRepo.prepared)
+	}
+}
+
+// An install with an operation that changes files starts no scan ahead.
+func TestInstaller_DoInstallStartsNoScanForFileOperations(t *testing.T) {
+	lock := `{"content-hash": "", "packages": [{"name": "b/b", "version": "1.0.0", "type": "metapackage"}], "packages-dev": [], "aliases": [], "minimum-stability": "stable", "stability-flags": {}, "prefer-stable": false, "prefer-lowest": false, "platform": {}, "platform-dev": {}}`
+
+	generator, _, err := runLockInstall(t, lock, nil, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if generator.started != 0 || generator.taken != 0 {
+		t.Errorf("the scan was started %d and taken %d times for an install that changes files, want neither", generator.started, generator.taken)
 	}
 }
 

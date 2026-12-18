@@ -1172,9 +1172,7 @@ func (i *Installer) doInstall(localRepo repository.InstalledRepositoryInterface,
 	if err != nil {
 		return 0, err
 	}
-	if len(localRepoTransaction.Operations()) != 0 {
-		ahead.discardNoOperations()
-	}
+	ahead.discardStale(localRepoTransaction.Operations())
 	if _, err := i.eventDispatcher.DispatchInstallerEvent(installerPreOperationsExec, i.devMode, i.executeOperations, localRepoTransaction); err != nil {
 		return 0, err
 	}

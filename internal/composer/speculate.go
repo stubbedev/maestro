@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/maestro/internal/pkg"
 	"github.com/stubbedev/maestro/internal/repository"
 	"github.com/stubbedev/maestro/internal/resolver"
+	"github.com/stubbedev/maestro/internal/resolver/operation"
 )
 
 // autoloadSpeculator is an AutoloadGenerator that can run the class map
@@ -36,13 +37,14 @@ type writePreparer interface {
 
 // aheadWork is what an install from the lock started while the lock is
 // verified (startAhead): the dist transfers and store trees of its
-// operations and, when it asks for none, the class map scan of the
-// autoload dump that follows and the local repository's final write.
+// operations, the class map scan of the autoload dump that follows when
+// none of them changes files, and the local repository's final write
+// when it asks for none at all.
 // doInstall defers Discard right after starting it, which ends what
 // nobody took on every way out of doInstall; the code that takes each
 // part checks it was made of what it would make it of. The scan is the
 // one part that outlives doInstall: keepAutoloads hands it over to the
-// dump once the install ran no operation. A nil *aheadWork started
+// dump once the install changed no files. A nil *aheadWork started
 // nothing.
 type aheadWork struct {
 	// dists ends the transfers and trees no download took, nil without.
@@ -55,26 +57,47 @@ type aheadWork struct {
 // local repository transaction is transaction (nil when it could not be
 // computed).
 func (i *Installer) startAhead(localRepo repository.InstalledRepositoryInterface, transaction *resolver.Transaction) *aheadWork {
-	noOperations := transaction != nil && len(transaction.Operations()) == 0
+	var operations []operation.Operation
+	if transaction != nil {
+		operations = transaction.Operations()
+	}
 	a := &aheadWork{}
 	a.dists = i.prefetchDists(transaction)
-	a.autoloads = i.speculateAutoloads(localRepo, noOperations)
-	a.write = i.prepareLocalRepoWrite(localRepo, noOperations)
+	a.autoloads = i.speculateAutoloads(localRepo, transaction != nil && !changesFiles(operations))
+	a.write = i.prepareLocalRepoWrite(localRepo, transaction != nil && len(operations) == 0)
 
 	return a
 }
 
-// discardNoOperations drops what was started for an install that runs no
-// operation: operations change the files the scan read and the packages
-// the write was made of.
-func (a *aheadWork) discardNoOperations() {
+// changesFiles reports whether one of operations installs, updates or
+// removes a package's files; alias operations only mark the local
+// repository.
+func changesFiles(operations []operation.Operation) bool {
+	return slices.ContainsFunc(operations, func(op operation.Operation) bool { return !op.OperationType().IsAlias() })
+}
+
+// discardStale drops what operations make stale: the scan once one of
+// them changes files, and the write prepared for none once there is any.
+func (a *aheadWork) discardStale(operations []operation.Operation) {
 	if a == nil {
 		return
 	}
+	if changesFiles(operations) {
+		a.discardAutoloads()
+	}
+	if len(operations) > 0 {
+		a.discardWrite()
+	}
+}
+
+func (a *aheadWork) discardAutoloads() {
 	if a.autoloads != nil {
 		a.autoloads.DiscardAutoloadSpeculation()
 		a.autoloads = nil
 	}
+}
+
+func (a *aheadWork) discardWrite() {
 	if a.write != nil {
 		a.write.DiscardPreparedWrite()
 		a.write = nil
@@ -106,7 +129,8 @@ func (a *aheadWork) Discard() {
 		a.dists()
 		a.dists = nil
 	}
-	a.discardNoOperations()
+	a.discardAutoloads()
+	a.discardWrite()
 }
 
 // listenedTo reports whether a listener may wait on one of events
@@ -143,17 +167,17 @@ func (i *Installer) prepareLocalRepoWrite(localRepo repository.InstalledReposito
 }
 
 // speculateAutoloads starts the class map scan of the autoload dump that
-// follows a no-op install while the lock file is verified (which waits on
-// the filter list's request), when nothing between them can change the
-// files: the lock file asks for no package operation and no listener
-// waits on the events in between. It returns the generator running the
-// scan, nil without one.
-func (i *Installer) speculateAutoloads(localRepo repository.InstalledRepositoryInterface, noOperations bool) autoloadSpeculator {
+// follows an install whose operations change no files while the lock file
+// is verified (which waits on the filter list's request), when nothing
+// between them can change the files: the lock file asks for no package
+// operation but alias markings, and no listener waits on the events in
+// between. It returns the generator running the scan, nil without one.
+func (i *Installer) speculateAutoloads(localRepo repository.InstalledRepositoryInterface, noFileOperations bool) autoloadSpeculator {
 	if !i.dumpAutoloader || !i.install || !i.executeOperations || i.dryRun {
 		return nil
 	}
 	s, ok := i.autoloadGenerator.(autoloadSpeculator)
-	if !ok || i.listenedTo(speculativeEvents) || !noOperations {
+	if !ok || i.listenedTo(speculativeEvents) || !noFileOperations {
 		return nil
 	}
 	s.SpeculateAutoloads(i.config, localRepo, i.pkg, i.installationManager, i.optimizeAutoloader || i.classMapAuthoritative)
