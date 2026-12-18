@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/bits"
 	"os"
 	"path/filepath"
 	"slices"
@@ -118,7 +119,7 @@ func NewRecord(dir, id string, anchors []string, p Parser, extensions []string, 
 
 // recordFormat is the version of the records, and of the scans that
 // build their class maps; its Header starts every record.
-var recordFormat = fsstate.Format{Name: "classmap-record", Version: 9}
+var recordFormat = fsstate.Format{Name: "classmap-record", Version: 10}
 
 // SetMargin sets how old a file must be for its identity to be recorded
 // and, recorded, trusted (zero: fsstate.DefaultMargin; tests trust
@@ -343,13 +344,25 @@ func trusted(k fsstate.ID, stamped bool, t time.Time, margin fsstate.Margin) boo
 
 func commonPrefix(a, b string) int {
 	n := min(len(a), len(b))
-	for i := range n {
-		if a[i] != b[i] {
-			return i
+	i := 0
+	for ; i+8 <= n; i += 8 {
+		if x := le64(a[i:]) ^ le64(b[i:]); x != 0 {
+			return i + bits.TrailingZeros64(x)/8
 		}
 	}
+	for i < n && a[i] == b[i] {
+		i++
+	}
 
-	return n
+	return i
+}
+
+// le64 is the little endian uint64 of the first 8 bytes of s.
+func le64(s string) uint64 {
+	_ = s[7]
+
+	return uint64(s[0]) | uint64(s[1])<<8 | uint64(s[2])<<16 | uint64(s[3])<<24 |
+		uint64(s[4])<<32 | uint64(s[5])<<40 | uint64(s[6])<<48 | uint64(s[7])<<56
 }
 
 type recordWriter struct {

@@ -3,6 +3,7 @@
 package classmap
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
@@ -463,5 +464,189 @@ func TestClassMap_GetAmbiguousFoldersIsRecomputedWhenClassesAreAdded(t *testing.
 	}
 	if got, err := m.AmbiguousFolders(nil); err != nil || !slices.EqualFunc(got, want, slices.Equal) {
 		t.Fatalf("got %q, %v, want %q", got, err, want)
+	}
+}
+
+func TestClassMap_GetAmbiguousFoldersOfUnsortedPaths(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		paths []string
+		want  [][]string
+	}{
+		{
+			name:  "lowest path of each name under differently cased parents",
+			paths: []string{"/p/foo/Bar/x.php", "/p/Foo/bar/y.php", "/p/foo/bar/z.php", "/p/FOO/Bar/w.php"},
+			want:  [][]string{{"/p/FOO", "/p/Foo", "/p/foo"}, {"/p/FOO/Bar", "/p/Foo/bar"}},
+		},
+		{
+			name:  "folder revisited after another one",
+			paths: []string{"/p/a/Foo/x.php", "/p/b/y.php", "/p/a/foo/z.php", "/p/a/Foo/w.php"},
+			want:  [][]string{{"/p/a/Foo", "/p/a/foo"}},
+		},
+		{
+			name:  "files differing only in casing, one of them repeated",
+			paths: []string{"/p/src/A.php", "/p/lib/x.php", "/p/src/a.php", "/p/src/A.php"},
+			want:  [][]string{{"/p/src/A.php", "/p/src/a.php"}},
+		},
+		{
+			name:  "file and folder differing in casing",
+			paths: []string{"/p/foo/a.php", "/p/Foo"},
+			want:  [][]string{{"/p/Foo", "/p/foo"}},
+		},
+		{
+			name:  "empty segments are part of the path",
+			paths: []string{"/p//Foo/a.php", "/p/foo/b.php"},
+		},
+		{
+			name:  "only letters fold",
+			paths: []string{"/p/A@/x.php", "/p/a`/y.php", "/p/A[/z.php", "/p/a{/w.php"},
+		},
+		{
+			name:  "drive letter under a stream wrapper",
+			paths: []string{"phar://C:/p/Foo/a.php", "phar://c:/p/foo/b.php", "PHAR://c:/p/foo/c.php"},
+			want:  [][]string{{"PHAR://c:/p/foo", "phar://C:/p/Foo"}},
+		},
+		{
+			name:  "drive letters and stream wrappers",
+			paths: []string{"ab://Foo/a.php", "AB://foo/b.php", "a:/Foo/c.php", "A:/foo/d.php"},
+			want:  [][]string{{"A:/foo", "a:/Foo"}, {"AB://foo", "ab://Foo"}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := &ClassMap{}
+			for i, path := range tc.paths {
+				m.AddClass(php.ToString(int64(i)), path)
+			}
+			got, err := m.AmbiguousFolders(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.EqualFunc(got, tc.want, slices.Equal) {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestClassMap_GetAmbiguousFoldersFiltersSetsWithoutUnfilteredPaths(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		paths []string
+		want  [][]string
+	}{
+		{
+			name:  "every path below is ignored",
+			paths: []string{"/p/Foo/tests/a.php", "/p/foo/Tests/b.php"},
+		},
+		{
+			name:  "a path below is not ignored",
+			paths: []string{"/p/Foo/tests/a.php", "/p/lib/c.php", "/p/foo/Tests/b.php", "/p/foo/c.php"},
+			want:  [][]string{{"/p/Foo", "/p/foo"}},
+		},
+		{
+			name:  "the unignored path is under the variant",
+			paths: []string{"/p/foo/c.php", "/p/Foo/tests/a.php"},
+			want:  [][]string{{"/p/Foo", "/p/foo"}},
+		},
+		{
+			name:  "files of an ignored folder",
+			paths: []string{"/p/Stubs/A.php", "/p/stubs/a.php", "/p/Stubs/B.php"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := &ClassMap{}
+			for i, path := range tc.paths {
+				m.AddClass(php.ToString(int64(i)), path)
+			}
+			got, err := m.AmbiguousFolders(DefaultDuplicatesFilter)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.EqualFunc(got, tc.want, slices.Equal) {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+type failingMatcher struct{}
+
+func (failingMatcher) IsMatch(s string) (bool, error) { return false, errors.New(s) }
+
+func TestClassMap_GetAmbiguousFoldersReturnsTheErrorOfTheLowestPath(t *testing.T) {
+	m := classMapOf(t, [][2]string{
+		{`A\A`, "/p/z/A.php"},
+		{`B\B`, "/p/Foo/B.php"},
+		{`C\C`, "/p/foo/C.php"},
+	}, nil)
+	if _, err := m.AmbiguousFolders(failingMatcher{}); err == nil || err.Error() != "/p/Foo/B.php" {
+		t.Fatalf("got %v, want the error of /p/Foo/B.php", err)
+	}
+}
+
+func TestPathRootLength(t *testing.T) {
+	pattern := php.MustCompile(`{^(?:[0-9a-z]{2,}+:(?://(?:[a-z]:)?)?|[a-z]:)}i`)
+	for _, tc := range []struct {
+		path string
+		want int
+	}{
+		{"", 0},
+		{"/x", 0},
+		{"c", 0},
+		{"c:", 2},
+		{"C:/x", 2},
+		{"c:d:", 2},
+		{"1:", 0},
+		{"-a:", 0},
+		{"ab", 0},
+		{"ab:", 3},
+		{"ab-:", 0},
+		{"Ab1:x", 4},
+		{"ab:/x", 3},
+		{"ab://", 5},
+		{"ab://c:", 7},
+		{"ab://c:/x", 7},
+		{"ab://cd:", 5},
+		{"ab://1:", 5},
+		{"a1://B:x", 7},
+	} {
+		if got := pathRootLength(tc.path); got != tc.want {
+			t.Errorf("pathRootLength(%q) = %d, want %d", tc.path, got, tc.want)
+		}
+		m, err := pattern.Match(tc.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := 0; m != nil {
+			want = len(m.Get(0))
+			if want != tc.want {
+				t.Errorf("pattern matches %q with %d, want %d", tc.path, want, tc.want)
+			}
+		} else if tc.want != 0 {
+			t.Errorf("pattern does not match %q, want %d", tc.path, tc.want)
+		}
+	}
+}
+
+func TestClassMap_LookupsAfterSort(t *testing.T) {
+	m := classMapOf(t, [][2]string{{"B", "/b.php"}, {"A", "/a.php"}, {"C", "/c.php"}}, nil)
+	m.Sort()
+	if !slices.Equal(m.Classes(), []string{"A", "B", "C"}) {
+		t.Fatalf("got %q", m.Classes())
+	}
+	if path, err := m.ClassPath("B"); err != nil || path != "/b.php" {
+		t.Fatalf("got %q, %v", path, err)
+	}
+	m.AddClass("A", "/a2.php")
+	m.AddClass("D", "/d.php")
+	m.Sort()
+	m.AddClass("0", "/0.php")
+	if !slices.Equal(m.Classes(), []string{"A", "B", "C", "D", "0"}) || !m.HasClass("D") || m.HasClass("E") {
+		t.Fatalf("got %q", m.Classes())
+	}
+	for class, want := range map[string]string{"0": "/0.php", "A": "/a2.php", "D": "/d.php"} {
+		if path, err := m.ClassPath(class); err != nil || path != want {
+			t.Fatalf("%s: got %q, %v, want %q", class, path, err, want)
+		}
 	}
 }

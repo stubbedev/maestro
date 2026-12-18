@@ -6,8 +6,6 @@ import (
 	"iter"
 	"slices"
 	"strings"
-
-	"github.com/stubbedev/maestro/internal/php"
 )
 
 // ClassMap is the result of a scan: class names mapped to the file they
@@ -152,122 +150,275 @@ func (m *ClassMap) AmbiguousFolders(duplicatesFilter Matcher) ([][]string, error
 			paths = append(paths, strings.ReplaceAll(path, `\`, "/"))
 		}
 	}
-	// sorted so the result does not depend on scan order, and so that each
-	// path can skip the folders it shares with the previous one as those
-	// were already registered
-	slices.Sort(paths)
 
-	// first maps a folded prefix to the first path seen for it, which has the
-	// lowest casing as paths are sorted
-	first := make(map[string]string, len(paths))
-	// variants maps a folded prefix to the name of its last segment as
-	// written, to the first path seen with that name
-	variants := make(map[string][]string)
-	variantNames := make(map[string]map[string]bool)
+	t := newFolderTrie(len(paths) + len(paths)/4)
+	leaves := make([]int, len(paths))
+	var ids []int
+	var ends []int
 	previous := ""
-	for _, path := range paths {
-		// the common prefix with the previous path: only whole folders were
-		// registered already, so a path can skip those it shares with it
+	for i, path := range paths {
+		if i > 0 && path == previous {
+			leaves[i] = leaves[i-1]
+
+			continue
+		}
 		common := commonPrefix(path, previous)
-		skipUntil := 0
-		if common > 0 {
-			if i := strings.LastIndexByte(path[:common], '/'); i >= 0 {
-				skipUntil = i
-			}
+		k := 0
+		for k < len(ends) && ends[k] < common {
+			k++
+		}
+		ids, ends = ids[:k], ends[:k]
+		parent, offset := -1, 0
+		if k > 0 {
+			parent, offset = ids[k-1], ends[k-1]+1
 		}
 		previous = path
-
-		// walk every prefix of the path, the full path included so that
-		// files which only differ in casing are caught as well as the
-		// folders above them
-		foldedPath := foldCase(path)
-		// drive letters and stream wrapper schemes are never case sensitive
-		// so they are skipped, as ClassMapGenerator::normalizePath does
 		rootLength := pathRootLength(path)
-		offset := 0
-		for name := range strings.SplitSeq(path, "/") {
-			end := offset + len(name)
-			if name != "" && end > rootLength && end > skipUntil {
-				foldedPrefix := foldedPath[:end]
-				if f, ok := first[foldedPrefix]; !ok {
-					first[foldedPrefix] = path[:offset] + name
-				} else if f[offset:] != name && !variantNames[foldedPrefix][name] {
-					// a name written the same way as the first one only differs
-					// by its parents, which get reported at their own level
-					if variantNames[foldedPrefix] == nil {
-						variantNames[foldedPrefix] = make(map[string]bool)
-					}
-					variantNames[foldedPrefix][name] = true
-					variants[foldedPrefix] = append(variants[foldedPrefix], path[:offset]+name)
-				}
+		for {
+			end := len(path)
+			if j := strings.IndexByte(path[offset:], '/'); j >= 0 {
+				end = offset + j
+			}
+			name := path[offset:end]
+			parent = t.child(parent, name)
+			if name != "" && end > rootLength {
+				t.register(parent, path[:end], offset)
+			}
+			ids, ends = append(ids, parent), append(ends, end)
+			if end == len(path) {
+				break
 			}
 			offset = end + 1
 		}
+		leaves[i] = parent
 	}
 
-	if len(variants) == 0 {
+	if len(t.variants) == 0 {
 		return nil, nil
 	}
 
-	// only look for paths which are not filtered out once something was found
-	var relevant map[string]bool
+	var relevant []bool
 	if duplicatesFilter != nil {
-		relevant = make(map[string]bool, len(paths))
-		for _, path := range paths {
+		relevant = make([]bool, len(t.nodes))
+		var failed string
+		var failure error
+		for i, path := range paths {
+			if i > 0 && path == paths[i-1] {
+				continue
+			}
 			matched, err := duplicatesFilter.IsMatch(path)
 			if err != nil {
-				return nil, err
+				if failure == nil || path < failed {
+					failed, failure = path, err
+				}
+
+				continue
 			}
 			if matched {
 				continue
 			}
-			foldedPath := foldCase(path)
-			offset := 0
-			for {
-				i := strings.IndexByte(foldedPath[offset:], '/')
-				if i < 0 {
-					break
-				}
-				relevant[foldedPath[:offset+i]] = true
-				offset += i + 1
+			for id := leaves[i]; id >= 0 && !relevant[id]; id = t.nodes[id].parent {
+				relevant[id] = true
 			}
-			relevant[foldedPath] = true
+		}
+		if failure != nil {
+			return nil, failure
 		}
 	}
 
-	foldedPrefixes := make([]string, 0, len(variants))
-	for foldedPrefix := range variants {
-		foldedPrefixes = append(foldedPrefixes, foldedPrefix)
+	type folder struct {
+		folded string
+		paths  []string
 	}
-	slices.Sort(foldedPrefixes)
-
-	var ambiguous [][]string
-	for _, foldedPrefix := range foldedPrefixes {
-		if relevant != nil && !relevant[foldedPrefix] {
+	folders := make([]folder, 0, len(t.variants))
+	for id, variants := range t.variants {
+		if relevant != nil && !relevant[id] {
 			continue
 		}
-		// already sorted as the paths were walked in order
-		ambiguous = append(ambiguous, append([]string{first[foldedPrefix]}, variants[foldedPrefix]...))
+		set := append([]string{t.nodes[id].prefix}, variants...)
+		slices.Sort(set)
+		folders = append(folders, folder{foldCase(set[0]), set})
+	}
+	slices.SortFunc(folders, func(a, b folder) int { return strings.Compare(a.folded, b.folded) })
+
+	var ambiguous [][]string
+	for _, f := range folders {
+		ambiguous = append(ambiguous, f.paths)
 	}
 
 	return ambiguous, nil
 }
 
-// rootPrefix is the drive letter or stream wrapper scheme at the start of a
-// path, which is case insensitive, in findAmbiguousFolders()' pattern
-// '{^(?:[0-9a-z]{2,}+:(?://(?:[a-z]:)?)?|[a-z]:)}i'.
-var rootPrefix = php.MustCompile(`{^(?:[0-9a-z]{2,}+:(?://(?:[a-z]:)?)?|[a-z]:)}i`)
+// folderTrie is the tree of the paths AmbiguousFolders walks, each node
+// being a path prefix ending with a whole segment, folded: paths which only
+// differ in casing share their nodes.
+type folderTrie struct {
+	nodes []folderNode
+	// slots is an open addressing hash table of the nodes by parent and
+	// folded name, of 1<<bits slots: 0 for an empty slot, a node's index
+	// plus one otherwise
+	slots []int
+	bits  int
+	// variants holds, for the nodes whose prefixes are written with several
+	// last segment names, the lowest prefix written with each name other
+	// than the one of the node's prefix
+	variants map[int][]string
+}
 
-// pathRootLength is the length of the drive letter or stream wrapper scheme
-// at the start of path, 0 for none.
-func pathRootLength(path string) int {
-	m, err := rootPrefix.Match(path)
-	if err != nil || m == nil {
-		return 0
+// folderNode is a node of a folderTrie.
+type folderNode struct {
+	parent int
+	hash   uint
+	// name is the node's last segment as first written
+	name string
+	// prefix is the lowest prefix registered for the node with the name of
+	// the first one registered, "" for none
+	prefix string
+}
+
+// newFolderTrie returns a folderTrie with room for about size nodes.
+func newFolderTrie(size int) folderTrie {
+	bits := 4
+	for 1<<bits < 2*size {
+		bits++
 	}
 
-	return len(m.Get(0))
+	return folderTrie{nodes: make([]folderNode, 0, size), slots: make([]int, 1<<bits), bits: bits}
 }
+
+// child returns the node for the segment name below parent, -1 for none,
+// adding it if needed.
+func (t *folderTrie) child(parent int, name string) int {
+	h := uint(0x811c9dc5)
+	if parent >= 0 {
+		h = t.nodes[parent].hash
+	}
+	rest := name
+	for len(rest) >= 4 {
+		h = (h ^ (uint(rest[0]|0x20) | uint(rest[1]|0x20)<<8 | uint(rest[2]|0x20)<<16 | uint(rest[3]|0x20)<<24)) * 0x9e3779b1
+		h ^= h >> 15
+		rest = rest[4:]
+	}
+	for i := range len(rest) {
+		h = (h ^ uint(rest[i]|0x20)) * 0x9e3779b1
+	}
+	h ^= h >> 16
+	h *= 0x85ebca6b
+	h ^= h >> 13
+	h *= 0xc2b2ae35
+	h ^= h >> 16
+	mask := uint(1)<<t.bits - 1
+	i := h & mask
+	for ; t.slots[i] != 0; i = (i + 1) & mask {
+		if n := &t.nodes[t.slots[i]-1]; n.hash == h && n.parent == parent && asciiEqualFold(n.name, name) {
+			return t.slots[i] - 1
+		}
+	}
+	t.nodes = append(t.nodes, folderNode{parent: parent, hash: h, name: name})
+	t.slots[i] = len(t.nodes)
+	if 2*len(t.nodes) > len(t.slots) {
+		t.grow()
+	}
+
+	return len(t.nodes) - 1
+}
+
+// grow doubles the size of t.slots.
+func (t *folderTrie) grow() {
+	t.bits++
+	slots := make([]int, 1<<t.bits)
+	mask := uint(1)<<t.bits - 1
+	for _, s := range t.slots {
+		if s == 0 {
+			continue
+		}
+		i := t.nodes[s-1].hash & mask
+		for slots[i] != 0 {
+			i = (i + 1) & mask
+		}
+		slots[i] = s
+	}
+	t.slots = slots
+}
+
+// asciiEqualFold reports whether a and b are equal once folded as foldCase
+// does.
+func asciiEqualFold(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range len(a) {
+		if c, d := a[i], b[i]; c != d && (c|0x20 != d|0x20 || !isASCIILetter(c)) {
+			return false
+		}
+	}
+
+	return true
+}
+
+// register records that node id is written as prefix, whose last segment
+// starts at offset. Only the lowest prefix of each last segment name is
+// kept, as paths which only differ by the casing of a parent are reported
+// at that parent's level.
+func (t *folderTrie) register(id int, prefix string, offset int) {
+	n := &t.nodes[id]
+	if n.prefix == "" {
+		n.prefix = prefix
+
+		return
+	}
+	name := prefix[offset:]
+	if n.prefix[offset:] == name {
+		n.prefix = min(n.prefix, prefix)
+
+		return
+	}
+	variants := t.variants[id]
+	for i, variant := range variants {
+		if variant[offset:] == name {
+			variants[i] = min(variant, prefix)
+
+			return
+		}
+	}
+	if t.variants == nil {
+		t.variants = make(map[int][]string)
+	}
+	t.variants[id] = append(variants, prefix)
+}
+
+// pathRootLength is the length of the drive letter or stream wrapper scheme
+// at the start of path, 0 for none: the match of findAmbiguousFolders()'
+// pattern '{^(?:[0-9a-z]{2,}+:(?://(?:[a-z]:)?)?|[a-z]:)}i'.
+func pathRootLength(path string) int {
+	n := 0
+	for n < len(path) && isASCIIAlnum(path[n]) {
+		n++
+	}
+	switch {
+	case n >= 2:
+		if n == len(path) || path[n] != ':' {
+			return 0
+		}
+		n++
+		if strings.HasPrefix(path[n:], "//") {
+			n += 2
+			if n+1 < len(path) && isASCIILetter(path[n]) && path[n+1] == ':' {
+				n += 2
+			}
+		}
+
+		return n
+	case n == 1 && isASCIILetter(path[0]) && len(path) > 1 && path[1] == ':':
+		return 2
+	default:
+		return 0
+	}
+}
+
+func isASCIILetter(c byte) bool { return c|0x20 >= 'a' && c|0x20 <= 'z' }
+
+func isASCIIAlnum(c byte) bool { return c >= '0' && c <= '9' || isASCIILetter(c) }
 
 // foldCase is foldCase(): it lowercases ASCII characters only, as strtolower
 // is locale dependent before PHP 8.2.
@@ -283,27 +434,42 @@ func foldCase(s string) string {
 }
 
 // Sort sorts the class map alphabetically by class names (ksort()). Class
-// names are never numeric strings, so PHP compares them bytewise.
+// names are never numeric strings, so PHP compares them bytewise. The index
+// of class names is rebuilt by the next lookup.
 func (m *ClassMap) Sort() {
-	order := make([]int, len(m.classes))
-	for i := range order {
-		order[i] = i
+	type entry struct{ class, path string }
+	entries := make([]entry, len(m.classes))
+	for i, class := range m.classes {
+		entries[i] = entry{class, m.paths[i]}
 	}
-	slices.SortFunc(order, func(a, b int) int { return strings.Compare(m.classes[a], m.classes[b]) })
-	classes := make([]string, len(order))
-	paths := make([]string, len(order))
-	for i, j := range order {
-		classes[i], paths[i] = m.classes[j], m.paths[j]
-		m.index[classes[i]] = i
+	slices.SortFunc(entries, func(a, b entry) int { return strings.Compare(a.class, b.class) })
+	classes := make([]string, len(entries))
+	paths := make([]string, len(entries))
+	for i, e := range entries {
+		classes[i], paths[i] = e.class, e.path
 	}
-	m.classes, m.paths = classes, paths
+	m.classes, m.paths, m.index = classes, paths, nil
+}
+
+// classIndex returns the position of className in the map, rebuilding the
+// index after Sort.
+func (m *ClassMap) classIndex(className string) (int, bool) {
+	if m.index == nil && len(m.classes) > 0 {
+		m.index = make(map[string]int, len(m.classes))
+		for i, class := range m.classes {
+			m.index[class] = i
+		}
+	}
+	i, ok := m.index[className]
+
+	return i, ok
 }
 
 // AddClass maps className to path (addClass()), replacing any previous
 // path, and drops the PSR violations recorded for that path.
 func (m *ClassMap) AddClass(className, path string) {
 	m.unsetPsrViolations(strings.ReplaceAll(path, `\`, "/"))
-	if i, ok := m.index[className]; ok {
+	if i, ok := m.classIndex(className); ok {
 		m.paths[i] = path
 
 		return
@@ -318,7 +484,7 @@ func (m *ClassMap) AddClass(className, path string) {
 
 // ClassPath returns the path className is mapped to (getClassPath()).
 func (m *ClassMap) ClassPath(className string) (string, error) {
-	if i, ok := m.index[className]; ok {
+	if i, ok := m.classIndex(className); ok {
 		return m.paths[i], nil
 	}
 
@@ -327,13 +493,17 @@ func (m *ClassMap) ClassPath(className string) (string, error) {
 
 // HasClass reports whether className is mapped.
 func (m *ClassMap) HasClass(className string) bool {
-	_, ok := m.index[className]
+	_, ok := m.classIndex(className)
 
 	return ok
 }
 
 // path returns the path of a class known to be mapped.
-func (m *ClassMap) path(className string) string { return m.paths[m.index[className]] }
+func (m *ClassMap) path(className string) string {
+	i, _ := m.classIndex(className)
+
+	return m.paths[i]
+}
 
 // AddPsrViolation records a violation found in path.
 func (m *ClassMap) AddPsrViolation(warning, className, path string) {
