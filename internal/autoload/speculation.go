@@ -5,6 +5,7 @@ package autoload
 
 import (
 	"slices"
+	"sync"
 
 	"github.com/stubbedev/maestro/internal/classmap"
 	"github.com/stubbedev/maestro/internal/php"
@@ -105,6 +106,12 @@ func (g *Generator) Speculate(config Config, localRepo InstalledRepository, root
 	key := g.scanKey(d, autoloads, scanPsrPackages, false)
 	g.speculation = &speculation{
 		scan: util.StartAheadFunc(key, scanKey.same, func() (*scanResult, error) {
+			var current map[string]fsstate.Snapshot
+			var read sync.WaitGroup
+			if ahead != nil {
+				read.Go(func() { current = readCurrent(ahead) })
+			}
+			defer read.Wait()
 			s := &scanResult{}
 			var err error
 			if s.classMap, err = g.scanClassMap(d, autoloads, packageMap, scanPsrPackages); err != nil {
@@ -114,8 +121,8 @@ func (g *Generator) Speculate(config Config, localRepo InstalledRepository, root
 				return nil, err
 			}
 			if ahead != nil && ahead.classmap(s.classMap) == nil {
-				s.ahead = ahead
-				s.current = readCurrent(ahead)
+				read.Wait()
+				s.ahead, s.current = ahead, current
 			}
 
 			return s, nil
