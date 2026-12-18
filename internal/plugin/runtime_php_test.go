@@ -854,7 +854,7 @@ func TestRuntime_OpcacheFileCache(t *testing.T) {
 	fileCache, fileCacheOnly := get(t, v, "opcache.file_cache"), get(t, v, "opcache.file_cache_only")
 
 	if !probed.OpcacheFileCacheSafe() {
-		if want, _ := probed.IniGet("opcache.file_cache"); fileCache != want && !(want == "" && fileCache == false) {
+		if want, _ := probed.IniGet("opcache.file_cache"); fileCache != want && (want != "" || fileCache != false) {
 			t.Errorf("opcache.file_cache = %v, want php's own %q", fileCache, want)
 		}
 

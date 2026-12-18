@@ -2,6 +2,7 @@ package eventdispatcher
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/maestro/internal/console"
@@ -33,12 +34,12 @@ func TestEventDispatcher_ScriptOpcacheGiven(t *testing.T) {
 	if len(defines) == 0 {
 		t.Fatal("no defines for a root")
 	}
-	expected := fakePHPExecCommand
+	expected := []string{fakePHPExecCommand}
 	for _, define := range defines {
-		expected += " -d " + util.Escape(define)
+		expected = append(expected, "-d", util.Escape(define))
 	}
 
-	dispatchPhpScript(t, fakePHP{opcacheFileCacheSafe: true}, root, expected)
+	dispatchPhpScript(t, fakePHP{opcacheFileCacheSafe: true}, root, strings.Join(expected, " "))
 }
 
 func TestEventDispatcher_ScriptOpcacheNotGiven(t *testing.T) {
