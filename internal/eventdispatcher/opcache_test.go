@@ -12,7 +12,12 @@ import (
 	"github.com/stubbedev/maestro/internal/util/processmock"
 )
 
-const fakePHPExecCommand = "'/usr/bin/php' -d allow_url_fopen='1' -d disable_functions='' -d memory_limit='1536M'"
+var fakePHPExecCommand = strings.Join([]string{
+	util.Escape("/usr/bin/php"),
+	"-d", "allow_url_fopen=" + util.Escape("1"),
+	"-d", "disable_functions=" + util.Escape(""),
+	"-d", "memory_limit=" + util.Escape("1536M"),
+}, " ")
 
 func dispatchPhpScript(t *testing.T, php fakePHP, opcacheRoot string, expected string) {
 	t.Helper()
