@@ -473,16 +473,19 @@ func (s *Snapshot) IniBool(name string) bool {
 	return atoi(v) != 0
 }
 
-// OpcacheFileCacheSafe is whether this php, given an opcache.file_cache,
-// runs every script as it would without one: opcache is on for the CLI
-// and has no file cache of its own, revalidates a cached script against
-// its file's timestamp, never caches a file modified in the last seconds
-// (which a later change could leave with the same timestamp), and
-// checksums what it reads back, so that a file another php is still
-// writing is compiled again rather than used.
+// OpcacheFileCacheSafe is whether this php, given an opcache.file_cache
+// and opcache.file_cache_only, runs every script as it would without
+// them: opcache is on for the CLI, has no file cache of its own and
+// preloads nothing (which needs shared memory), revalidates a cached
+// script against its file's timestamp, never caches a file modified in
+// the last seconds (which a later change could leave with the same
+// timestamp), and checksums what it reads back, so that a file another
+// php is still writing is compiled again rather than used.
 func (s *Snapshot) OpcacheFileCacheSafe() bool {
-	if fileCache, _ := s.IniGet("opcache.file_cache"); fileCache != "" {
-		return false
+	for _, unset := range []string{"opcache.file_cache", "opcache.preload"} {
+		if v, _ := s.IniGet(unset); v != "" {
+			return false
+		}
 	}
 	protection, _ := s.IniGet("opcache.file_update_protection")
 

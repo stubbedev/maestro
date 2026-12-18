@@ -241,6 +241,15 @@ Server::register('test.getcwd', function () {
     return getcwd();
 });
 
+Server::register('test.iniGet', function ($a) {
+    $out = [];
+    foreach ($a as $name) {
+        $out[$name] = ini_get($name);
+    }
+
+    return $out;
+});
+
 Server::register('test.statics', function ($a) {
     $before = [
         'runningCommand' => Sync::getStatic('runningCommand'),

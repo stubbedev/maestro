@@ -847,9 +847,9 @@ func (d *EventDispatcher) getPhpExecCommand() (string, error) {
 		}
 		cmd.WriteString(" -d " + name + "=" + util.Escape(value))
 	}
-	if dir, ok := d.scriptOpcacheDir(); ok {
-		cmd.WriteString(" -d opcache.file_cache=")
-		cmd.WriteString(util.Escape(dir))
+	for _, define := range d.scriptOpcacheDefines() {
+		cmd.WriteString(" -d ")
+		cmd.WriteString(util.Escape(define))
 	}
 
 	return cmd.String(), nil

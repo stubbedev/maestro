@@ -2,11 +2,10 @@ package eventdispatcher
 
 import (
 	"os"
-	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/stubbedev/maestro/internal/console"
+	"github.com/stubbedev/maestro/internal/opcache"
 	"github.com/stubbedev/maestro/internal/script"
 	"github.com/stubbedev/maestro/internal/util"
 	"github.com/stubbedev/maestro/internal/util/processmock"
@@ -28,41 +27,18 @@ func dispatchPhpScript(t *testing.T, php fakePHP, opcacheRoot string, expected s
 	}
 }
 
-func TestEventDispatcher_ScriptOpcacheKeptPerProject(t *testing.T) {
+func TestEventDispatcher_ScriptOpcacheGiven(t *testing.T) {
 	root := t.TempDir()
-	stale := filepath.Join(root, "stale")
-	if err := os.Mkdir(stale, 0o700); err != nil {
-		t.Fatal(err)
+	defines := opcache.ProjectDefines(root)
+	if len(defines) == 0 {
+		t.Fatal("no defines for a root")
 	}
-	longAgo := time.Now().Add(-2 * scriptOpcacheMaxAge)
-	if err := os.Chtimes(stale, longAgo, longAgo); err != nil {
-		t.Fatal(err)
-	}
-
-	d := newDispatcher(t, createComposerInstance(), bufferIO(t, console.VerbosityNormal), processmock.New())
-	d.SetPHP(fakePHP{opcacheFileCacheSafe: true})
-	d.SetScriptOpcacheRoot(root)
-	dir, ok := d.scriptOpcacheDir()
-	if !ok {
-		t.Fatal("no opcache directory for a php that can keep one")
+	expected := fakePHPExecCommand
+	for _, define := range defines {
+		expected += " -d " + util.Escape(define)
 	}
 
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(entries) != 1 || filepath.Join(root, entries[0].Name()) != dir {
-		t.Fatalf("root holds %v, want only %s", entries, dir)
-	}
-	info, err := os.Stat(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Mode().Perm() != 0o700 {
-		t.Errorf("mode %v, want 0700", info.Mode().Perm())
-	}
-
-	dispatchPhpScript(t, fakePHP{opcacheFileCacheSafe: true}, root, fakePHPExecCommand+" -d opcache.file_cache="+util.Escape(dir))
+	dispatchPhpScript(t, fakePHP{opcacheFileCacheSafe: true}, root, expected)
 }
 
 func TestEventDispatcher_ScriptOpcacheNotGiven(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 
+	"github.com/stubbedev/maestro/internal/cache"
 	"github.com/stubbedev/maestro/internal/composer"
 	"github.com/stubbedev/maestro/internal/io"
 	"github.com/stubbedev/maestro/internal/php"
@@ -41,6 +42,9 @@ func Setup(f *composer.Factory, opts Options) (*Runtime, error) {
 	}
 	if opts.Snapshot == nil {
 		opts.Snapshot = crt.Detector().Snapshot
+	}
+	if opts.OpcacheRoot == nil {
+		opts.OpcacheRoot = cache.Opcache
 	}
 	if opts.InstalledVersions == nil {
 		opts.InstalledVersions = crt.InstalledVersions

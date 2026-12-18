@@ -205,7 +205,7 @@ maestro's test suite goes well beyond the one it was ported from: close to
   raised to the latest release that does, or kept, with the reason.
 - `maestro completion zsh` adds zsh completion; Composer completes
   bash only.
-- When php's opcache settings allow it, the php that `@php` scripts
+- When php's opcache settings allow it, the php that scripts and plugins
   run on gets an `opcache.file_cache` in maestro's cache, so scripts such
   as Laravel's `package:discover` do not compile the framework again on
   every install.

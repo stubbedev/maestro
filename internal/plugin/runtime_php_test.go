@@ -826,3 +826,44 @@ func TestRuntime_Baton(t *testing.T) {
 		t.Errorf("a delegated call = %v", delegated)
 	}
 }
+
+// The child keeps what it compiles in its project's opcache file cache
+// when its php can, and gets no file cache of maestro's otherwise.
+func TestRuntime_OpcacheFileCache(t *testing.T) {
+	requirePHP(t)
+
+	phpBinary, ok := platform.FindPHP()
+	if !ok {
+		t.Fatal("no php")
+	}
+	probed, err := platform.Probe(t.Context(), phpBinary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	rt, _, _ := newTestRuntime(t, func(o *Options) {
+		o.Snapshot = func() (*platform.Snapshot, error) { return probed, nil }
+		o.OpcacheRoot = func() string { return root }
+	})
+	start(t, rt)
+
+	v, err := rt.Call("test.iniGet", php.ListOf("opcache.file_cache", "opcache.file_cache_only"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fileCache, fileCacheOnly := get(t, v, "opcache.file_cache"), get(t, v, "opcache.file_cache_only")
+
+	if !probed.OpcacheFileCacheSafe() {
+		if want, _ := probed.IniGet("opcache.file_cache"); fileCache != want && !(want == "" && fileCache == false) {
+			t.Errorf("opcache.file_cache = %v, want php's own %q", fileCache, want)
+		}
+
+		return
+	}
+	if dir, ok := fileCache.(string); !ok || filepath.Dir(dir) != root {
+		t.Errorf("opcache.file_cache = %v, want a directory of %s", fileCache, root)
+	}
+	if fileCacheOnly != "1" {
+		t.Errorf("opcache.file_cache_only = %v, want 1", fileCacheOnly)
+	}
+}

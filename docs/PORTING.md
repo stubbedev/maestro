@@ -517,23 +517,30 @@ These change frozen behaviour on purpose; nothing else may.
     (`console.WithComposerCompletionShells`) and compare the rest.
     `completion bash` is Composer's script, byte for byte.
 
-12. **Compiled PHP kept for scripts.** The php command line of `@php`,
+12. **Compiled PHP kept between runs.** The php processes maestro starts
+    keep what they compile in an opcache file cache instead of compiling
+    the framework again each time: the command line of `@php`,
     `@composer` and `composer` scripts (`getPhpExecCommand`, which plugins
-    can read too) ends with `-d opcache.file_cache=<dir>`, so the php
-    processes scripts start keep the scripts they compile between runs
-    instead of compiling the framework again on each one: a Laravel
-    application's `package:discover` and `vendor:publish` after an
-    unchanged install go from ~0.7 s to ~0.2 s each. `<dir>` is a
-    directory per project (by working directory) in maestro's own caches
-    (`opcache`). Only when that php, as the probe loads it, is the one
-    scripts start and can be given a file cache without changing what any
-    script runs (`platform.Snapshot.OpcacheFileCacheSafe`): opcache is on
-    for the CLI and has no `opcache.file_cache` of its own, and
+    can read too) ends with `-d opcache.file_cache=<dir> -d
+    opcache.file_cache_only=1`, and the plugin runtime's php starts with
+    the same two settings. A Laravel application's `package:discover` and
+    `vendor:publish` after an unchanged install go from ~0.7 s to ~0.2 s
+    each, and `ComposerScripts::postAutoloadDump`, which requires the
+    autoloader in the plugin runtime, from ~0.14 s to ~0.03 s. `<dir>` is
+    a directory per project (by working directory) in maestro's own
+    caches (`opcache`, `internal/opcache`). Only when that php, as the
+    probe loads it, is the one started and can be given these settings
+    without changing what any script runs
+    (`platform.Snapshot.OpcacheFileCacheSafe`): opcache is on for the CLI,
+    has no `opcache.file_cache` of its own and preloads nothing (preloading
+    needs the shared memory `file_cache_only` gives up), and
     `opcache.validate_timestamps`, `opcache.file_cache_consistency_checks`
     and `opcache.file_update_protection` are on, so a cached script is
     compiled again once its file changes, a file changed in the last
     seconds is never cached and one being written by another php is never
-    read back. Otherwise the command line is Composer's.
+    read back. The plugin runtime never gets them when it is started as
+    the Xdebug restart starts it, which turns opcache off. Otherwise the
+    command lines are Composer's.
 
 ### maestro's own caches
 
@@ -597,7 +604,7 @@ as each other cache bounds its own size.
 | `resolution` | an `update` whose resolution changed nothing in the lock file (no operation, the lock file already holding byte for byte what it would write), by everything it read but the repository metadata: the command line, the `COMPOSER_*` environment, the installer's settings, the root package, the lock file's data, the configuration, the platform packages, the repositories, and the console's verbosity and decoration; with the metadata files each repository read (by identity, or as not found) and the output from the repositories' loading to the lock file's write. Only when every repository is a Composer repository with v2 metadata whose answers its cache keeps (no API request, not degraded), no plugin is registered and the console is below `-v` (whose output times the resolution); at most 64 | the same format version (`resolution`) and key, and every metadata file unchanged: the update sends the conditional requests the loads would, all at once, and each answers 304 (or 404 again) while the cached copy keeps its identity; the update then writes the kept output and goes on to the install from the lock file, building no pool and running no solver | with `cache-repo-dir` |
 | `schema/validated` | the SHA-256 of the last 64 documents that validated against Composer's schemas without a finding | the same format version (`schema-memo`) and document | with `cache-dir` |
 | `osv` | with `MAESTRO_OSV_ADVISORIES=1` (deviation 9), each package's vulnerability records from osv.dev; at most 1024 | the same format version (`osv`), and querybatch lists exactly the kept vulnerabilities, each with the kept modification time; 30 days at most | with `cache-dir` |
-| `opcache` | the opcache file caches of the php processes scripts start (deviation 12), one directory per project, renewed whenever a script command line names it; at most 8, 30 days unused at most | by php itself: a cached script whose file's timestamp changed is compiled again, and one failing its checksum is not read | with `cache-dir` |
+| `opcache` | the opcache file caches of the php processes maestro starts (deviation 12), one directory per project, renewed whenever a php is started with it; at most 8, 30 days unused at most | by php itself: a cached script whose file's timestamp changed is compiled again, and one failing its checksum is not read | with `cache-dir` |
 | `cacert` | the embedded CA bundle written out as a file, for what needs a path to one (`CaBundle::getBundledCaBundlePath`) | named by its hash | with `cache-dir` |
 
 ### Go runtime settings

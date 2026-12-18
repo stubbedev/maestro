@@ -19,6 +19,7 @@ import (
 	"github.com/stubbedev/maestro/internal/console"
 	"github.com/stubbedev/maestro/internal/eventdispatcher"
 	"github.com/stubbedev/maestro/internal/io"
+	"github.com/stubbedev/maestro/internal/opcache"
 	"github.com/stubbedev/maestro/internal/php"
 	"github.com/stubbedev/maestro/internal/phperr"
 	"github.com/stubbedev/maestro/internal/platform"
@@ -49,6 +50,10 @@ type Options struct {
 	// Snapshot returns the platform probe of that php (before Composer's
 	// view), for bin/composer's xdebug restart; nil skips the restart.
 	Snapshot func() (*platform.Snapshot, error)
+	// OpcacheRoot returns where the child keeps what it compiles between
+	// runs (opcache.ProjectDefines), when that php can keep it; nil for
+	// nowhere.
+	OpcacheRoot func() string
 	// Getenv reads the environment; os.LookupEnv when nil.
 	Getenv func(string) (string, bool)
 	// Args is maestro's command line, PHP's $_SERVER['argv'] (os.Args
@@ -417,6 +422,10 @@ func (r *Runtime) launch(purpose string) *launched {
 	var args []string
 	if r.restart != nil {
 		args = append(args, r.restart.args...)
+	} else {
+		for _, define := range r.opcacheDefines() {
+			args = append(args, "-d", define)
+		}
 	}
 	args = append(args, filepath.Join(dir, "bootstrap.php"))
 
@@ -709,6 +718,18 @@ func (r *Runtime) planRestart() error {
 	r.planned = true
 
 	return nil
+}
+
+func (r *Runtime) opcacheDefines() []string {
+	if r.opts.OpcacheRoot == nil || r.opts.Snapshot == nil {
+		return nil
+	}
+	raw, err := r.opts.Snapshot()
+	if err != nil || !raw.OpcacheFileCacheSafe() {
+		return nil
+	}
+
+	return opcache.ProjectDefines(r.opts.OpcacheRoot())
 }
 
 func (r *Runtime) removeTmpIni() {
