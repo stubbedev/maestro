@@ -37,14 +37,15 @@ type guessCacheConfig struct {
 // Composer's does), and when git, not a fallback, found the version. An
 // entry is one per checkout directory, keyed on everything git's answers
 // depend on (repoState): the git binary, the environment git reads, its
-// configuration files, and the repository's HEAD, refs, shallow and
-// graft files. Linux only, as the git binary's identity is.
+// configuration files, and the repository's refs, shallow and graft
+// files, every worktree's HEAD and, in a linked worktree, its .git file
+// and git directory. Linux only, as the git binary's identity is.
 func UseGuessCache(dir string) {
 	keptGuesses.Store(&guessCacheConfig{dir: dir})
 }
 
 // guessFormat is the version of the entries; its Header starts one.
-var guessFormat = fsstate.Format{Name: "root-version", Version: 7}
+var guessFormat = fsstate.Format{Name: "root-version", Version: 8}
 
 // guessCacheMaxEntries bounds the entries kept, one per checkout: past it,
 // the least recently written are removed.

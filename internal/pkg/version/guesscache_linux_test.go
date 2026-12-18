@@ -154,6 +154,117 @@ func TestGuessCache_ChangesForceAGuess(t *testing.T) {
 	}
 }
 
+// linkedWorktree adds a linked worktree of repo on a new branch, one
+// commit ahead, and returns its real path.
+func linkedWorktree(t *testing.T, repo, branch string) string {
+	t.Helper()
+	worktree := filepath.Join(t.TempDir(), "wt")
+	git(t, repo, "worktree", "add", "-q", "-b", branch, worktree)
+	dir, ok := php.Realpath(worktree)
+	if !ok {
+		t.Fatal("no real path for the worktree")
+	}
+	git(t, dir, "commit", "-q", "--allow-empty", "-m", "feature")
+
+	return dir
+}
+
+// A kept guess is taken in a linked worktree while nothing git reads there
+// changed, and every change of what git would answer from, in the
+// worktree, in the repository or in another worktree, forces a new guess.
+func TestGuessCache_LinkedWorktree(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(t *testing.T, repo, worktree string)
+	}{
+		{"commit", func(t *testing.T, _, worktree string) {
+			git(t, worktree, "commit", "-q", "--allow-empty", "-m", "second")
+		}},
+		{"branch switch", func(t *testing.T, _, worktree string) { git(t, worktree, "checkout", "-q", "-b", "other") }},
+		{"detached HEAD", func(t *testing.T, _, worktree string) { git(t, worktree, "checkout", "-q", "--detach") }},
+		{"new tag", func(t *testing.T, repo, _ string) { git(t, repo, "tag", "v1.0.0") }},
+		{"new branch", func(t *testing.T, repo, _ string) { git(t, repo, "branch", "1.x") }},
+		{"packed refs", func(t *testing.T, repo, _ string) { git(t, repo, "pack-refs", "--all") }},
+		{"per-worktree ref", func(t *testing.T, _, worktree string) {
+			git(t, worktree, "update-ref", "refs/worktree/mark", "HEAD")
+		}},
+		{"repository config", func(t *testing.T, repo, _ string) { git(t, repo, "config", "core.abbrev", "12") }},
+		{"worktree config", func(t *testing.T, _, worktree string) {
+			if err := os.WriteFile(filepath.Join(gitDirOf(t, worktree), "config.worktree"), []byte("[core]\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"main worktree's branch", func(t *testing.T, repo, _ string) { git(t, repo, "checkout", "-q", "-b", "elsewhere") }},
+		{"another worktree added", func(t *testing.T, repo, _ string) {
+			git(t, repo, "worktree", "add", "-q", "-b", "third", filepath.Join(t.TempDir(), "third"))
+		}},
+		{".git file", func(t *testing.T, _, worktree string) {
+			path := filepath.Join(worktree, ".git")
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := guessRepo(t)
+			worktree := linkedWorktree(t, repo, "feature")
+			guessed := guessIn(t, worktree, false)
+			if guessed.PrettyVersion != "dev-feature" {
+				t.Fatalf("guessed %+v in the worktree of feature", guessed)
+			}
+			plantGuess(t, worktree)
+
+			if got := guessIn(t, worktree, false); *got != *planted {
+				t.Fatalf("an unchanged worktree guessed %+v, not the kept %+v", got, planted)
+			}
+
+			tc.change(t, repo, worktree)
+			if got := guessIn(t, worktree, false); *got == *planted {
+				t.Fatal("the kept guess was taken after the change")
+			}
+		})
+	}
+}
+
+// `git branch` marks a branch checked out in another worktree ("+ "), so
+// a worktree checking out a branch, which changes no ref, forces a new
+// guess in the main one.
+func TestGuessCache_OtherWorktreeHead(t *testing.T) {
+	repo := guessRepo(t)
+	git(t, repo, "branch", "cafe")
+	git(t, repo, "branch", "beef")
+	guessIn(t, repo, false)
+	plantGuess(t, repo)
+
+	worktree := filepath.Join(t.TempDir(), "wt")
+	git(t, repo, "worktree", "add", "-q", worktree, "cafe")
+	if got := guessIn(t, repo, false); *got == *planted {
+		t.Fatal("the kept guess was taken after a worktree was added")
+	}
+
+	plantGuess(t, repo)
+	git(t, worktree, "checkout", "-q", "beef")
+	if got := guessIn(t, repo, false); *got == *planted {
+		t.Fatal("the kept guess was taken after another worktree switched branches")
+	}
+}
+
+// gitDirOf is the git directory the .git file of the linked worktree at
+// dir names.
+func gitDirOf(t *testing.T, dir string) string {
+	t.Helper()
+	repo, ok := findRepo(dir)
+	if !ok || repo.gitFile == "" {
+		t.Fatalf("no linked worktree at %s", dir)
+	}
+
+	return repo.gitDir
+}
+
 // A guess is neither kept nor taken where git's answers are not what the
 // key covers, or where its commands are logged (-vvv).
 func TestGuessCache_NotKept(t *testing.T) {
@@ -174,13 +285,23 @@ func TestGuessCache_NotKept(t *testing.T) {
 		}
 	})
 
-	t.Run("linked worktree", func(t *testing.T) {
-		repo := guessRepo(t)
-		worktree := filepath.Join(t.TempDir(), "wt")
-		git(t, repo, "worktree", "add", "-q", worktree)
-		dir, _ := php.Realpath(worktree)
+	t.Run("separate git directory", func(t *testing.T) {
+		guessRepo(t)
+		dir, _ := php.Realpath(t.TempDir())
+		git(t, dir, "init", "-q", "-b", "main", "--separate-git-dir", filepath.Join(t.TempDir(), "repo.git"))
 		if _, ok := keptGuessFor(dir); ok {
-			t.Fatal("guesses are kept in a linked worktree")
+			t.Fatal("guesses are kept in a checkout whose .git file names a git directory without commondir")
+		}
+	})
+
+	t.Run("linked worktree whose common directory is gone", func(t *testing.T) {
+		repo := guessRepo(t)
+		worktree := linkedWorktree(t, repo, "feature")
+		if err := os.Remove(filepath.Join(repo, ".git", "worktrees", "wt", "commondir")); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := keptGuessFor(worktree); ok {
+			t.Fatal("guesses are kept in a linked worktree without commondir")
 		}
 	})
 
