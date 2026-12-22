@@ -179,7 +179,8 @@ maestro's test suite goes well beyond the one it was ported from: close to
 - **Archives and the store.** Extraction is checked against Info-ZIP
   `unzip` and GNU `tar` on real-world dists, and the store's system-call
   cost per file is held to a budget.
-- **Every platform.** CI runs the suite on Linux, macOS and Windows.
+- **Every platform.** CI runs the suite on Linux and Windows and cross-builds
+  for macOS.
 - **Plugins.** The plugin runtime is tested against the real packages, among them
   composer/installers, pestphp/pest-plugin,
   dealerdirect/phpcodesniffer-composer-installer,

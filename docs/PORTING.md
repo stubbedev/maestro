@@ -899,8 +899,8 @@ arguments go to `go test`, e.g. `just test ./internal/config -run X`),
 `just test-race`, `just e2e` and `just shell`. Other tools run in the
 flake's dev shell (`nix develop -c bash -c '...'` from the repo root);
 "Where each oracle is recorded" above says where the oracles run. CI
-(`.github/workflows/ci.yml`) runs the tests on Linux and macOS, and on
-Windows in shards.
+(`.github/workflows/ci.yml`) runs the tests on Linux, and on Windows in
+shards, and vets and builds for macOS.
 
 ### Test switches
 
@@ -940,7 +940,7 @@ Test inputs:
 | `MAESTRO_ORACLE_SEED=<n>`, `MAESTRO_ORACLE_COUNT=<n>` | the seed (default 42) and number of cases (default 50000) of the live classmap random oracle |
 | `MAESTRO_ORACLE_VERSIONS=<dir>` | a set `tools/oracle/classmap/versions.sh` wrote, for the classmap versions oracle; default: the committed `testdata/oracle` |
 | `MAESTRO_TEST_DISTS=<dir>` | the real dists `go run ./tools/fetchdists` fetched, for the store's differential test; default: `maestro-test-dists` in the user cache directory, and the test skips when it is empty |
-| `MAESTRO_TEST_UNZIP=<file>`, `MAESTRO_TEST_TAR=<file>` | the reference `unzip` and `tar` the archive tests compare with; default: `unzip`, and `tar` then `gtar`, from PATH (macOS CI points them at Homebrew's Info-ZIP and GNU tar) |
+| `MAESTRO_TEST_UNZIP=<file>`, `MAESTRO_TEST_TAR=<file>` | the reference `unzip` and `tar` the archive tests compare with; default: `unzip`, and `tar` then `gtar`, from PATH |
 | `MAESTRO_P2_DIRS=<path list>` | more directories of cached Packagist `provider-*.json` files the decoded metadata cache's test checks, besides Composer's cache directories |
 
 ### Profiling
