@@ -1,8 +1,11 @@
 {
     "name": "maestro-test/pest",
-    "description": "pestphp/pest-plugin: vendor/pest-plugins.json, written on POST_AUTOLOAD_DUMP.",
-    "require": {
-        "pestphp/pest-plugin": "4.0.0"
+    "description": "pestphp/pest-plugin, required by a development dependency only: vendor/pest-plugins.json, written on POST_AUTOLOAD_DUMP.",
+    "repositories": [
+        {"type": "path", "url": "packages/*", "options": {"symlink": false}}
+    ],
+    "require-dev": {
+        "local/pest-extension": "1.0.0"
     },
     "extra": {
         "pest": {

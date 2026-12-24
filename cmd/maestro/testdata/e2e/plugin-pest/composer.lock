@@ -4,8 +4,34 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "f7e5094cbb7c655e9f990066d6cc7629",
-    "packages": [
+    "content-hash": "ea94a57c9c38f542af8f0f279214e2da",
+    "packages": [],
+    "packages-dev": [
+        {
+            "name": "local/pest-extension",
+            "version": "1.0.0",
+            "dist": {
+                "type": "path",
+                "url": "packages/pest-extension",
+                "reference": "5b402f607ea016097a8c8aa089e969981745bf6a"
+            },
+            "require": {
+                "pestphp/pest-plugin": "4.0.0"
+            },
+            "type": "library",
+            "extra": {
+                "pest": {
+                    "plugins": [
+                        "Local\\PestExtension\\Plugin"
+                    ]
+                }
+            },
+            "description": "A Pest extension: it names its Pest plugin in extra and brings in pestphp/pest-plugin, as pestphp/pest and pestphp/pest-plugin-* do.",
+            "transport-options": {
+                "symlink": false,
+                "relative": true
+            }
+        },
         {
             "name": "pestphp/pest-plugin",
             "version": "v4.0.0",
@@ -74,10 +100,10 @@
                     "type": "patreon"
                 }
             ],
-            "time": "2025-08-20T12:35:58+00:00"
+            "time": "2025-08-20T12:35:58+00:00",
+            "published-time": "2025-08-20T12:36:18+00:00"
         }
     ],
-    "packages-dev": [],
     "aliases": [],
     "minimum-stability": "stable",
     "stability-flags": {},
@@ -85,5 +111,5 @@
     "prefer-lowest": false,
     "platform": {},
     "platform-dev": {},
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }

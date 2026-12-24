@@ -267,12 +267,19 @@ func pluginScenarios() []scenario {
 			},
 		},
 		{
+			// The plugin comes in through a development dependency, as with
+			// pestphp/pest, and collects the extra of the installed
+			// libraries and the root package.
 			name:    "plugin-pest",
 			fixture: "plugin-pest",
 			steps: []step{
-				{args: []string{"install"}},
+				{
+					args:   []string{"install"},
+					leaves: map[string]string{"project/vendor/pest-plugins.json": "[\n    \"Local\\\\PestExtension\\\\Plugin\",\n    \"Project\\\\PestPlugin\"\n]"},
+				},
 				{args: []string{"dump-autoload"}},
 				{args: []string{"install", "--no-dev"}},
+				{args: []string{"install"}},
 				// Its CommandProvider (docs/PLUGINS.md tier 4).
 				{args: []string{"pest:dump-plugins"}, setup: removeFile("project/vendor/pest-plugins.json")},
 				{args: []string{"list"}},

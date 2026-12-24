@@ -1,0 +1,13 @@
+{
+    "name": "local/pest-extension",
+    "description": "A Pest extension: it names its Pest plugin in extra and brings in pestphp/pest-plugin, as pestphp/pest and pestphp/pest-plugin-* do.",
+    "version": "1.0.0",
+    "require": {
+        "pestphp/pest-plugin": "4.0.0"
+    },
+    "extra": {
+        "pest": {
+            "plugins": ["Local\\PestExtension\\Plugin"]
+        }
+    }
+}
