@@ -3,9 +3,9 @@ package autoload
 import (
 	"reflect"
 	"testing"
-	"unsafe"
 
 	"github.com/stubbedev/maestro/internal/classmap"
+	memory "github.com/stubbedev/memory-go"
 )
 
 // A package whose autoload rules change in place between the speculation
@@ -27,7 +27,7 @@ func TestGenerator_DumpScansAutoloadChangedInPlace(t *testing.T) {
 // perturb changes v, a key field, to another value of its type.
 func perturb(t *testing.T, name string, v reflect.Value) {
 	t.Helper()
-	v = reflect.NewAt(v.Type(), unsafe.Pointer(v.UnsafeAddr())).Elem() // unexported fields too
+	v = memory.Settable(v) // unexported fields too
 	switch v.Kind() {
 	case reflect.String:
 		v.SetString(v.String() + "/other")
