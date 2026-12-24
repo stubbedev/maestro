@@ -203,8 +203,9 @@ is `internal/ui`'s, styled and laid out with lipgloss, under these rules:
 ## Reference sources
 
 `.ref/` (gitignored) holds the exact Composer sources maestro follows, with
-their tests; `ref-sync` (in the dev shell, also `just ref`) recreates it
-at the pinned release:
+their tests; `ref-sync` (in the dev shell, also `just ref`; it runs
+`tools/upstream/ref-sync.sh`, as CI's test job does) recreates it at the
+pinned release:
 
 | Path | What |
 | --- | --- |
@@ -215,6 +216,10 @@ at the pinned release:
 | `.ref/metadata-minifier` | composer/metadata-minifier |
 | `.ref/jsonlint` | seld/jsonlint |
 | `.ref/symfony-console` | symfony/console (its tests; `tools/oracle/console/table.php` reads `Tests/Helper/TableTest.php`) |
+
+The tests that read `.ref/composer` get it from `upstreamtest.Checkout`
+(`internal/upstream/upstreamtest`): without it they skip, or fail with
+`MAESTRO_REQUIRE_REF=1`, which CI's test job sets.
 
 The libraries are checked out at the versions Composer's composer.lock
 pins, and so are the others Composer ships, ported from
@@ -914,6 +919,7 @@ off.
 | --- | --- |
 | `MAESTRO_PHP_TESTS=1` | runs the tests that run `php`: scripts, plugins, platform detection (the dev container and CI set it) |
 | `MAESTRO_E2E=1` | runs the end-to-end comparison with Composer (`cmd/maestro`) and the functional fixtures (`cmd/maestro`, `internal/command`); they need php, git, unzip and the network, and are slow |
+| `MAESTRO_REQUIRE_REF=1` | fails the tests that read Composer's sources in `.ref/` ("Reference sources") when they are missing (CI's test job sets it); without it they skip |
 | `MAESTRO_NETWORK_TESTS=1` | runs the tests that install real packages from GitHub (`internal/command`'s status test) |
 | `MAESTRO_ORACLE_LIVE=1` | runs the classmap oracles against the PHP implementation live instead of the goldens |
 | `MAESTRO_PERF_BUDGETS=1` | fails the plugin runtime's timing tests when a timing misses its budget (docs/PLUGINS.md §5.16); without it they only log it, as wall time depends on machine load. Set it on a quiet machine |
@@ -971,7 +977,7 @@ optimises with (docs/BENCHMARKS.md).
 | `tools/deadcode` | fails on functions nothing reaches (`just deadcode`, CI) |
 | `tools/tidycheck` | fails when `go mod tidy` would change go.mod or go.sum (`just tidy-check`, CI) |
 | `tools/pgo` | regenerates cmd/maestro/default.pgo, the profile-guided optimisation profile (`just pgo`) |
-| `tools/upstream` | reads and bumps the Composer release maestro ports; opens its issues and bump PRs ("Following upstream") |
+| `tools/upstream` | reads and bumps the Composer release maestro ports; checks its sources out into `.ref/` (`just ref`, CI); opens its issues and bump PRs ("Following upstream") |
 
 ## Regular expressions
 

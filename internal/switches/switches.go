@@ -20,6 +20,9 @@ const (
 	// E2E ("1") runs the end-to-end comparison with Composer and the
 	// functional fixtures (php, git, unzip and the network).
 	E2E = "MAESTRO_E2E"
+	// RequireRef ("1") fails the tests that read Composer's sources in
+	// .ref/ when they are missing; without it those tests skip.
+	RequireRef = "MAESTRO_REQUIRE_REF"
 	// NetworkTests ("1") runs the tests that install real packages from
 	// GitHub.
 	NetworkTests = "MAESTRO_NETWORK_TESTS"

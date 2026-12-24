@@ -2,7 +2,6 @@ package upstream
 
 import (
 	"encoding/json"
-	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -10,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/maestro/internal/upstream/upstreamtest"
 )
 
 // TestUpstream_Constants: each constant has the form its readers (and
@@ -62,11 +63,8 @@ var generated = regexp.MustCompile(`\A// Code generated `)
 // library's history name other releases, in the phrasings historical
 // allows. It needs .ref/composer (`ref-sync`).
 func TestUpstream_NameOnlyLockedLibraries(t *testing.T) {
-	const lockFile = "../../.ref/composer/composer.lock"
+	lockFile := upstreamtest.Checkout(t, "../..") + "/composer.lock"
 	data, err := os.ReadFile(lockFile)
-	if errors.Is(err, fs.ErrNotExist) {
-		t.Skip("no .ref/composer; run ref-sync")
-	}
 	if err != nil {
 		t.Fatalf("reading %s: %v", lockFile, err)
 	}

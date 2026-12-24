@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/maestro/internal/switches"
+	"github.com/stubbedev/maestro/internal/upstream/upstreamtest"
 )
 
 // The goldens are written by tools/oracle/classmap/*.php, which run the real
@@ -96,10 +97,7 @@ func TestOracleFiles(t *testing.T) {
 // TestOracleCorpus checks every .php file of the Composer sources, its
 // dependencies and its tests. It needs .ref (see ref-sync).
 func TestOracleCorpus(t *testing.T) {
-	root := "../../.ref/composer"
-	if _, err := os.Stat(root); err != nil {
-		t.Skip(".ref/composer is not available")
-	}
+	root := upstreamtest.Checkout(t, "../..")
 	f, err := os.Open("testdata/oracle/corpus.golden")
 	if err != nil {
 		t.Fatal(err)

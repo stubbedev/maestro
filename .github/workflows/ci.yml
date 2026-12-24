@@ -115,10 +115,26 @@ jobs:
           php-version: '8.4'
           tools: none
 
+      # composer is the runner image's: setup-php's would export
+      # COMPOSER_NO_INTERACTION and others to the tests. The token keeps
+      # GitHub from rate limiting the dists it downloads.
+      - name: Check out Composer's sources
+        env:
+          COMPOSER_AUTH: '{"github-oauth": {"github.com": "${{ github.token }}"}}'
+        run: tools/upstream/ref-sync.sh
+
       - name: Test
         env:
           MAESTRO_PHP_TESTS: '1'
+          MAESTRO_REQUIRE_REF: '1'
         run: go test ./...
+
+      # the one test that reads .ref and Packagist
+      - name: Completion against Packagist
+        env:
+          MAESTRO_E2E: '1'
+          MAESTRO_REQUIRE_REF: '1'
+        run: go test -run '^TestCompletionFunctional_Complete$' ./internal/command
 
   # The race detector multiplies the cost of the single-threaded oracle
   # replays and differential tests without finding anything in them; -short

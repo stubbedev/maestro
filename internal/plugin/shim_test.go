@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/maestro/internal/plugin/shimbuild"
 	"github.com/stubbedev/maestro/internal/semver"
 	"github.com/stubbedev/maestro/internal/upstream"
+	"github.com/stubbedev/maestro/internal/upstream/upstreamtest"
 )
 
 // TestShim_ManifestIsCurrent: the committed manifest lists the embedded
@@ -383,10 +384,7 @@ func TestShim_Parity(t *testing.T) {
 // the pinned Composer locks, with exactly the files its phar ships
 // (docs/PLUGINS.md §5.1, §9.2). It needs .ref/composer (`ref-sync`).
 func TestShim_VendoredDrift(t *testing.T) {
-	const ref = "../../.ref/composer"
-	if _, err := os.Stat(ref + "/composer.lock"); err != nil {
-		t.Skip("no .ref/composer; run ref-sync")
-	}
+	ref := upstreamtest.Checkout(t, "../..")
 
 	locked, err := shimbuild.LockedVersions(ref + "/composer.lock")
 	if err != nil {
@@ -474,10 +472,7 @@ func TestShim_BodiesReviewed(t *testing.T) {
 func TestShim_BodiesCurrent(t *testing.T) {
 	requirePHP(t)
 
-	const ref = "../../.ref/composer"
-	if _, err := os.Stat(ref + "/vendor/autoload.php"); err != nil {
-		t.Skip("no .ref/composer; run ref-sync")
-	}
+	ref := upstreamtest.Checkout(t, "../..")
 	phpBinary, ok := platform.FindPHP()
 	if !ok {
 		t.Fatal("no php")

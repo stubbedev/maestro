@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/stubbedev/maestro/internal/upstream/upstreamtest"
 )
 
 // Workloads of the regex engine evaluation (internal/php/doc.go): the
@@ -221,7 +223,7 @@ func BenchmarkPregJsonManipulator(b *testing.B) {
 // BenchmarkPregClassmapLarge runs the class-map-generator patterns over
 // the largest PHP files of Composer (in .ref, see docs/PORTING.md).
 func BenchmarkPregClassmapLarge(b *testing.B) {
-	files, _ := filepath.Glob("../../.ref/composer/src/Composer/*/*.php")
+	files, _ := filepath.Glob(upstreamtest.Checkout(b, "../..") + "/src/Composer/*/*.php")
 	var subjects []string
 	for _, f := range files {
 		d, err := os.ReadFile(f)
@@ -233,7 +235,7 @@ func BenchmarkPregClassmapLarge(b *testing.B) {
 		}
 	}
 	if len(subjects) == 0 {
-		b.Skip("no .ref/composer sources")
+		b.Fatal("Composer's sources hold no large file")
 	}
 	var res []*Regexp
 	for _, p := range benchSelect("class-map-generator/") {

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/maestro/internal/upstream/upstreamtest"
 )
 
 func TestAnnotatedCall(t *testing.T) {
@@ -157,12 +159,7 @@ func TestCheck_Errors(t *testing.T) {
 // of Composer's source that makes its call, in the release maestro ports.
 // It needs .ref/composer (`just ref`).
 func TestCheck_Composer(t *testing.T) {
-	const ref = "../../.ref/composer"
-	if _, err := os.Stat(ref + "/src"); err != nil {
-		t.Skip("no .ref/composer; run ref-sync")
-	}
-
-	drifts, err := check(ref, "../../internal/plugin/php/src")
+	drifts, err := check(upstreamtest.Checkout(t, "../.."), "../../internal/plugin/php/src")
 	if err != nil {
 		t.Fatal(err)
 	}

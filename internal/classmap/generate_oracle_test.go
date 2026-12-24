@@ -17,6 +17,7 @@ import (
 
 	"github.com/stubbedev/maestro/internal/php"
 	"github.com/stubbedev/maestro/internal/switches"
+	"github.com/stubbedev/maestro/internal/upstream/upstreamtest"
 )
 
 type generateScenario struct {
@@ -117,11 +118,15 @@ func checkGenerate(t *testing.T, golden string, exact bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dirs := map[string]string{"testdata": filepath.Join(wd, "testdata"), "ref": filepath.Join(wd, "../../.ref/composer")}
 	for _, s := range scenarios {
 		t.Run(s.Name, func(t *testing.T) {
-			dir := dirs[s.Cwd]
-			if s.Cwd == "tree" {
+			var dir string
+			switch s.Cwd {
+			case "testdata":
+				dir = filepath.Join(wd, "testdata")
+			case "ref":
+				dir = filepath.Join(wd, upstreamtest.Checkout(t, "../.."))
+			case "tree":
 				if os.Getuid() == 0 {
 					t.Skip("permissions do not apply to root")
 				}
@@ -129,10 +134,12 @@ func checkGenerate(t *testing.T, golden string, exact bool) {
 					t.Skip("file modes do not take read access away on Windows")
 				}
 				dir = buildTree(t, s.Tree)
+			default:
+				t.Fatalf("unknown cwd %q", s.Cwd)
 			}
 			cwd, err := filepath.EvalSymlinks(dir)
 			if err != nil {
-				t.Skip(err)
+				t.Fatal(err)
 			}
 			t.Chdir(cwd)
 			got := runScenario(t, s, cwd)

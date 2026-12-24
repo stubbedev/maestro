@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/stubbedev/maestro/internal/upstream/upstreamtest"
 )
 
 // BenchmarkFindClasses parses the fixtures and synthetic files, reusing
@@ -49,12 +51,12 @@ func BenchmarkStripWhitespace(b *testing.B) {
 // BenchmarkScanComposer builds the class map of Composer's sources and
 // dependencies (.ref/composer src and vendor), as an optimized dump does.
 func BenchmarkScanComposer(b *testing.B) {
-	root, err := filepath.Abs("../../.ref/composer")
+	root, err := filepath.Abs(upstreamtest.Checkout(b, "../.."))
 	if err == nil {
 		root, err = filepath.EvalSymlinks(root)
 	}
 	if err != nil {
-		b.Skip(".ref/composer is not available")
+		b.Fatal(err)
 	}
 	b.ReportAllocs()
 	for b.Loop() {

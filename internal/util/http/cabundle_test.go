@@ -2,11 +2,11 @@ package http
 
 import (
 	"bytes"
-	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/stubbedev/maestro/internal/upstream/upstreamtest"
 )
 
 // TestCaBundle_IniLocations checks that getSystemCaRootBundlePath consults
@@ -78,12 +78,9 @@ func TestCaBundle_IniLocations(t *testing.T) {
 // Composer release ships (docs/PORTING.md, "Following upstream"). It needs
 // .ref/composer (`ref-sync`).
 func TestCaBundle_FollowsComposer(t *testing.T) {
-	const ref = "../../../.ref/composer/vendor/composer/ca-bundle/res/cacert.pem"
+	ref := upstreamtest.Checkout(t, "../../..") + "/vendor/composer/ca-bundle/res/cacert.pem"
 
 	want, err := os.ReadFile(ref)
-	if errors.Is(err, fs.ErrNotExist) {
-		t.Skip("no .ref/composer; run ref-sync")
-	}
 	if err != nil {
 		t.Fatalf("reading Composer's CA bundle: %v", err)
 	}

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/maestro/internal/php"
+	"github.com/stubbedev/maestro/internal/upstream/upstreamtest"
 )
 
 // The goldens in testdata/oracle are written by
@@ -66,9 +67,7 @@ func TestRuntime_OracleLive(t *testing.T) {
 	}
 
 	script, _ := filepath.Abs("../../tools/oracle/platform/runtime.php")
-	if _, err := os.Stat("../../.ref/composer/vendor/autoload.php"); err != nil {
-		t.Skip(".ref/composer is not installed")
-	}
+	upstreamtest.Checkout(t, "../..")
 
 	d := NewDetector()
 

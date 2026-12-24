@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/maestro/internal/command/commandtest"
 	"github.com/stubbedev/maestro/internal/console"
 	"github.com/stubbedev/maestro/internal/switches"
+	"github.com/stubbedev/maestro/internal/upstream/upstreamtest"
 )
 
 // completeCommand ports CommandCompletionTester::complete.
@@ -47,14 +48,12 @@ func TestCompletionFunctional_Complete(t *testing.T) {
 	if !switches.On(switches.E2E) {
 		t.Skip("set MAESTRO_E2E=1 to complete against .ref/composer and packagist")
 	}
-	if _, err := os.Stat("../../.ref/composer/composer.json"); err != nil {
-		t.Skip(".ref/composer is missing (run ref-sync)")
-	}
+	checkout := upstreamtest.Checkout(t, "../..")
 	prev, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chdir("../../.ref/composer"); err != nil {
+	if err := os.Chdir(checkout); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chdir(prev) })
