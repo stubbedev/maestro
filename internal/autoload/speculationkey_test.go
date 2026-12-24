@@ -4,8 +4,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/stubbedev/maestro/internal/classmap"
 	memory "github.com/stubbedev/memory-go"
+
+	"github.com/stubbedev/maestro/internal/classmap"
 )
 
 // A package whose autoload rules change in place between the speculation
