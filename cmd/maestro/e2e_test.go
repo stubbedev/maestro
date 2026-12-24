@@ -92,6 +92,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -145,6 +146,11 @@ type step struct {
 	// network), which is reported as such instead of as the differences
 	// the later steps then show.
 	mustSucceed bool
+	// leaves are files Composer's run must leave after the step, by path
+	// under the scenario root: the effect of a script or plugin that
+	// reports its own failure and exits 0, without which the tools would
+	// agree on the failure. maestro's follow from the compared trees.
+	leaves map[string]string
 	// freeText marks a decorated text report on stdout (docs/PORTING.md
 	// "Reports for people, colour only"), which maestro may colour more
 	// than Composer: compared without escape sequences, and Composer's
@@ -620,6 +626,12 @@ func compareResults(t *testing.T, sc scenario, phase string, want, got []stepRes
 
 		if s.mustSucceed && w.code != 0 {
 			t.Errorf("%s: Composer itself failed (exit code %d), so the scenario cannot run here:\n%s", label, w.code, w.stderr)
+		}
+
+		for _, path := range slices.Sorted(maps.Keys(s.leaves)) {
+			if left := w.tree[path].text; left != s.leaves[path] {
+				t.Errorf("%s: Composer left %s as %q, want %q:\n%s%s", label, path, left, s.leaves[path], w.stdout, w.stderr)
+			}
 		}
 
 		if w.code != g.code {

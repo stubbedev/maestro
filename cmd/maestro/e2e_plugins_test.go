@@ -285,14 +285,21 @@ func pluginScenarios() []scenario {
 		{
 			// Illuminate\Foundation\ComposerScripts: require_once of the
 			// project's vendor/autoload.php in PHP, clearing
-			// bootstrap/cache, and its pre-package-uninstall handler.
+			// bootstrap/cache, and its pre-package-uninstall handler, which
+			// has the project's artisan dispatch an event to the listener of
+			// app/Providers/AppServiceProvider.php.
 			name:    "plugin-laravel",
 			fixture: "plugin-laravel",
 			steps: []step{
 				{args: []string{"install"}},
 				{args: []string{"dump-autoload"}, setup: writeFile("project/bootstrap/cache/packages.php", "<?php return [];\n")},
 				{args: []string{"run-script", "slow"}},
-				{args: []string{"remove", "league/csv"}},
+				{
+					args:   []string{"remove", "league/csv"},
+					leaves: map[string]string{"project/csv-uninstall.txt": "league/csv is still installed\n"},
+				},
+				// The handler catches artisan's failure and reports it.
+				{args: []string{"remove", "psr/cache", "-v"}, setup: removeFile("project/artisan")},
 			},
 		},
 		{
