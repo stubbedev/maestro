@@ -83,7 +83,8 @@ func tier6PluginScenarios() []scenario {
 			// symfony/thanks 1.4.0: activate() finds the Application and
 			// its ArgvInput on the stack and adds its commands; `thanks`
 			// asks GitHub's GraphQL API through a new HttpDownloader
-			// (without credentials: Composer's authentication error).
+			// (without credentials, as e2eEnv runs every scenario: Composer's
+			// authentication error).
 			name:    "plugin-thanks",
 			fixture: "plugin-thanks",
 			steps: []step{

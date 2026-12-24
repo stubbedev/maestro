@@ -32,7 +32,6 @@ jobs:
         env:
           MAESTRO_E2E: '1'
           MAESTRO_PHP_TESTS: '1'
-          GITHUB_TOKEN: ${{ github.token }}
         run: go test -count=1 -timeout 4h -run 'TestE2E|TestAllFunctional' ./cmd/maestro
 
   # The same comparison on Windows, where Composer and maestro both run
@@ -66,5 +65,4 @@ jobs:
         env:
           MAESTRO_E2E: '1'
           MAESTRO_PHP_TESTS: '1'
-          GITHUB_TOKEN: ${{ github.token }}
         run: go test -count=1 -timeout 290m -run 'TestE2E|TestAllFunctional' ./cmd/maestro

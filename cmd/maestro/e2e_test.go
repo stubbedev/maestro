@@ -80,8 +80,9 @@
 // directories there), MAESTRO_E2E_REPORT=<file> (write the speed table as
 // Markdown), MAESTRO_E2E_PRIVATE_APP (a private application's checkout;
 // its scenario is skipped when unset), MAESTRO_E2E_WARM=0
-// (skip the warm runs). COMPOSER_AUTH, when set, is passed to both tools
-// (GitHub tokens for the real-world projects' rate limits).
+// (skip the warm runs). Both tools run without credentials, the caller's
+// COMPOSER_AUTH included (e2eEnv): GitHub does not count dist zipballs
+// against its API rate limit, and the scenarios run third-party plugins.
 package main
 
 import (
@@ -483,23 +484,22 @@ func runScenario(t *testing.T, sc scenario, dir, tool string, cmd []string, phas
 }
 
 // e2eEnv is the environment both tools run with: the caller's, without
-// anything that configures Composer or maestro, plus per-run homes and
-// caches and the caller's MAESTRO_VERIFY_RESOLUTION_CACHE.
+// anything that configures Composer or maestro (COMPOSER_AUTH's credentials
+// too), plus per-run homes and caches and the caller's
+// MAESTRO_VERIFY_RESOLUTION_CACHE.
 func e2eEnv(root string) []string {
 	var env []string
 
 	for _, kv := range os.Environ() {
 		name, _, _ := strings.Cut(kv, "=")
 
-		switch {
-		case name == "COMPOSER_AUTH":
-		case strings.HasPrefix(name, "COMPOSER"), strings.HasPrefix(name, "MAESTRO"),
-			strings.HasPrefix(name, "XDG_"), name == "HOME", name == "COLUMNS", name == "LINES",
-			strings.HasPrefix(name, "GIT_"), name == "SHELL_VERBOSITY",
+		if strings.HasPrefix(name, "COMPOSER") || strings.HasPrefix(name, "MAESTRO") ||
+			strings.HasPrefix(name, "XDG_") || name == "HOME" || name == "COLUMNS" || name == "LINES" ||
+			strings.HasPrefix(name, "GIT_") || name == "SHELL_VERBOSITY" ||
 			// Git for Windows' bash sets MSYSTEM=MINGW64, which makes
 			// StreamOutput::hasColorSupport() decorate pipes; the steps
 			// compare plain output as on Unix (and --ansi where they ask).
-			strings.EqualFold(name, "MSYSTEM"):
+			strings.EqualFold(name, "MSYSTEM") {
 			continue
 		}
 
@@ -1033,6 +1033,17 @@ func emptyBinDirs(composer, maestro map[string]entry) {
 
 		if empty {
 			delete(composer, dir)
+		}
+	}
+}
+
+func TestE2EEnv_DropsCallerCredentials(t *testing.T) {
+	const token = "not-a-real-token"
+	t.Setenv("COMPOSER_AUTH", `{"github-oauth":{"github.com":"`+token+`"}}`)
+
+	for _, kv := range e2eEnv(t.TempDir()) {
+		if name, value, _ := strings.Cut(kv, "="); strings.Contains(value, token) {
+			t.Errorf("e2eEnv passes the caller's credentials on in %s", name)
 		}
 	}
 }
