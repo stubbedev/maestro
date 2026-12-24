@@ -70,8 +70,6 @@ jobs:
       - name: Dead code
         run: tools/deadcode/check.sh
 
-  # The whole suite, oracle replays and differential tests included.
-
       # saved even when the tests fail: a red job must not leave the next
       # run to compile everything again
       - if: ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' }}
@@ -81,6 +79,8 @@ jobs:
             ${{ steps.go.outputs.build }}
             ${{ steps.go.outputs.mod }}
           key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # The whole suite, oracle replays and differential tests included.
   test:
     runs-on: ubuntu-latest
     steps:
@@ -136,10 +136,6 @@ jobs:
           MAESTRO_REQUIRE_REF: '1'
         run: go test -run '^TestCompletionFunctional_Complete$' ./internal/command
 
-  # The race detector multiplies the cost of the single-threaded oracle
-  # replays and differential tests without finding anything in them; -short
-  # skips those (the test job runs them) and keeps every concurrent path.
-
       # saved even when the tests fail: a red job must not leave the next
       # run to compile everything again
       - if: ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' }}
@@ -149,6 +145,10 @@ jobs:
             ${{ steps.go.outputs.build }}
             ${{ steps.go.outputs.mod }}
           key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # The race detector multiplies the cost of the single-threaded oracle
+  # replays and differential tests without finding anything in them; -short
+  # skips those (the test job runs them) and keeps every concurrent path.
   race:
     runs-on: ubuntu-latest
     steps:
@@ -187,9 +187,6 @@ jobs:
           MAESTRO_PHP_TESTS: '1'
         run: go test -race -short ./...
 
-  # The PHP shim runs on the project's php, which can be as old as Composer's
-  # minimum (7.2.5); the test job covers 8.4.
-
       # saved even when the tests fail: a red job must not leave the next
       # run to compile everything again
       - if: ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' }}
@@ -199,6 +196,9 @@ jobs:
             ${{ steps.go.outputs.build }}
             ${{ steps.go.outputs.mod }}
           key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # The PHP shim runs on the project's php, which can be as old as Composer's
+  # minimum (7.2.5); the test job covers 8.4.
   php-7_2:
     runs-on: ubuntu-latest
     steps:
@@ -236,12 +236,6 @@ jobs:
           MAESTRO_PHP_TESTS: '1'
         run: go test ./internal/plugin/... ./internal/command
 
-  # Composer runs on Windows: the suite there covers junctions, .bat bin
-  # proxies, paths, cmd.exe escaping, the package store's locking and the
-  # plugin runtime's loopback TCP transport. The comparisons with the Unix
-  # reference extractors skip themselves (Composer does not use them on
-  # Windows).
-
       # saved even when the tests fail: a red job must not leave the next
       # run to compile everything again
       - if: ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' }}
@@ -251,6 +245,12 @@ jobs:
             ${{ steps.go.outputs.build }}
             ${{ steps.go.outputs.mod }}
           key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # Composer runs on Windows: the suite there covers junctions, .bat bin
+  # proxies, paths, cmd.exe escaping, the package store's locking and the
+  # plugin runtime's loopback TCP transport. The comparisons with the Unix
+  # reference extractors skip themselves (Composer does not use them on
+  # Windows).
   # Sharded: internal/command and internal/plugin alone take minutes on
   # Windows (process and php startup), so each gets a runner of its own.
   windows:
