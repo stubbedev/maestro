@@ -55,7 +55,7 @@ func tier6PluginScenarios() []scenario {
 			name:    "plugin-discovery",
 			fixture: "plugin-discovery",
 			steps: []step{
-				{args: []string{"update"}},
+				{args: []string{"update"}, mustSucceed: true},
 				{args: []string{"install"}},
 				{args: []string{"update", "-v"}},
 				{args: []string{"dump-autoload"}},
@@ -91,7 +91,7 @@ func tier6PluginScenarios() []scenario {
 				{args: []string{"list"}},
 				{args: []string{"help", "thanks"}},
 				{args: []string{"update"}},
-				{args: []string{"thanks", "--dry-run"}},
+				{args: []string{"thanks", "--dry-run"}, normalize: normalizeRateLimitReset},
 			},
 		},
 		{
@@ -151,3 +151,59 @@ var flexSession = regexp.MustCompile(`(Symfony operations: \d+ recipes? \()[0-9a
 
 // normalizeFlexSession replaces flex's random session id.
 func normalizeFlexSession(s string) string { return flexSession.ReplaceAllString(s, "${1}<session>)") }
+
+// rateLimitReset is the time in HttpDownloader's "GitHub API limit
+// exhausted" error: GitHub's X-RateLimit-Reset, which moves with every
+// unauthenticated request. Composer's error box wraps lines anywhere,
+// even inside the time.
+var rateLimitReset = regexp.MustCompile(`(` + boxWrapped("until") + `\s*)` + boxWrapped("####-##-## ##:##:##"))
+
+// boxWrapped is a pattern matching text with any whitespace between its
+// characters; # stands for a digit, and spaces are left to that
+// whitespace.
+func boxWrapped(text string) string {
+	parts := make([]string, 0, len(text))
+	for _, r := range text {
+		switch r {
+		case ' ':
+		case '#':
+			parts = append(parts, `\d`)
+		default:
+			parts = append(parts, regexp.QuoteMeta(string(r)))
+		}
+	}
+
+	return strings.Join(parts, `\s*`)
+}
+
+// normalizeRateLimitReset replaces the rate limit's reset time.
+func normalizeRateLimitReset(s string) string {
+	return rateLimitReset.ReplaceAllString(s, "${1}<reset>")
+}
+
+func TestNormalizeRateLimitReset(t *testing.T) {
+	cases := []struct{ name, in, want string }{
+		{
+			name: "one line",
+			in:   "You can also wait until 2026-12-21 11:20:42 for the rate limit to reset.",
+			want: "You can also wait until <reset> for the rate limit to reset.",
+		},
+		{
+			name: "wrapped inside the time",
+			in:   "  You can also wait until 2026-12-24 0  \n  6:41:56 for the rate limit to reset.  ",
+			want: "  You can also wait until <reset> for the rate limit to reset.  ",
+		},
+		{
+			name: "wrapped before the time",
+			in:   "wait un  \n  til 2026-12-24 06:41:56 for",
+			want: "wait un  \n  til <reset> for",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := normalizeRateLimitReset(tc.in); got != tc.want {
+				t.Errorf("normalizeRateLimitReset(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+		})
+	}
+}
