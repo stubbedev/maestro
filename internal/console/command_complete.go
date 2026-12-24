@@ -1,7 +1,7 @@
 // Ports src/Command/CompleteCommand.php, src/Command/DumpCompletionCommand.php,
 // src/Completion/Output/CompletionOutputInterface.php,
-// src/Completion/Output/BashCompletionOutput.php and, from symfony/console
-// 6.2, src/Completion/Output/ZshCompletionOutput.php with
+// src/Completion/Output/BashCompletionOutput.php and, as a backport of
+// symfony/console 6.2's, src/Completion/Output/ZshCompletionOutput.php with
 // Resources/completion.zsh (docs/PORTING.md deviation 11).
 
 package console
