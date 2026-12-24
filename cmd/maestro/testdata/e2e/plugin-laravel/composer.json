@@ -2,7 +2,7 @@
     "name": "maestro-test/laravel-scripts",
     "description": "Laravel's Illuminate\\Foundation\\ComposerScripts and Composer\\Config::disableProcessTimeout as PHP-callable scripts.",
     "require": {
-        "laravel/framework": "13.45.0",
+        "laravel/framework": "13.49.0",
         "league/csv": "9.28.1"
     },
     "autoload": {
