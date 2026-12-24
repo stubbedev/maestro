@@ -74,7 +74,7 @@ jobs:
 
       # saved even when the tests fail: a red job must not leave the next
       # run to compile everything again
-      - if: always() && steps.cache.outputs.cache-hit != 'true'
+      - if: ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
         with:
           path: |
@@ -126,7 +126,7 @@ jobs:
 
       # saved even when the tests fail: a red job must not leave the next
       # run to compile everything again
-      - if: always() && steps.cache.outputs.cache-hit != 'true'
+      - if: ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
         with:
           path: |
@@ -176,7 +176,7 @@ jobs:
 
       # saved even when the tests fail: a red job must not leave the next
       # run to compile everything again
-      - if: always() && steps.cache.outputs.cache-hit != 'true'
+      - if: ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
         with:
           path: |
@@ -228,7 +228,7 @@ jobs:
 
       # saved even when the tests fail: a red job must not leave the next
       # run to compile everything again
-      - if: always() && steps.cache.outputs.cache-hit != 'true'
+      - if: ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
         with:
           path: |
@@ -298,7 +298,7 @@ jobs:
 
       # saved even when the tests fail: a red job must not leave the next
       # run to compile everything again
-      - if: always() && steps.cache.outputs.cache-hit != 'true'
+      - if: ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
         with:
           path: |
@@ -343,7 +343,7 @@ jobs:
 
       # saved even when the tests fail: a red job must not leave the next
       # run to compile everything again
-      - if: always() && steps.cache.outputs.cache-hit != 'true'
+      - if: ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
         with:
           path: |
