@@ -62,7 +62,7 @@ jobs:
           go build ./...
 
       - name: Lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         with:
           version: v2.15.0
           args: --config=.golangci.yml --timeout=10m
@@ -110,7 +110,7 @@ jobs:
 
       # php drives the plugin shim and script tests (MAESTRO_PHP_TESTS) and
       # the oracle-backed tests that skip without it.
-      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.4'
           tools: none
@@ -176,7 +176,7 @@ jobs:
             go-${{ runner.os }}-${{ github.job }}-${{ hashFiles('go.sum') }}-
             go-${{ runner.os }}-${{ github.job }}-
 
-      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.4'
           tools: none
@@ -226,7 +226,7 @@ jobs:
             go-${{ runner.os }}-${{ github.job }}-${{ hashFiles('go.sum') }}-
             go-${{ runner.os }}-${{ github.job }}-
 
-      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '7.2'
           tools: none
@@ -290,7 +290,7 @@ jobs:
             go-${{ runner.os }}-${{ github.job }}-${{ matrix.shard }}-${{ hashFiles('go.sum') }}-
             go-${{ runner.os }}-${{ github.job }}-${{ matrix.shard }}-
 
-      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.4'
           tools: none
